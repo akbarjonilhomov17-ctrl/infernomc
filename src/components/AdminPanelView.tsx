@@ -33,6 +33,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatDate, formatNum, formatUZS, OFFICIAL_TELEGRAM_URL } from '../lib/catalog';
 import { rankPriority } from '../lib/imageUtils';
 import {
+  ADMIN_EMAILS,
   OrderReceipt,
   OrderStatus,
   PlayerProfile,
@@ -755,8 +756,20 @@ export function AdminPanelView() {
                         <td className="py-3.5 px-5 text-xs text-white/65 whitespace-nowrap">
                           {u.email}
                         </td>
-                        <td className="py-3.5 px-5 whitespace-nowrap font-medium text-amber-200">
-                          {u.rank === 'PLAYER' ? 'Oddiy' : u.rank}
+                        <td
+                          className={`py-3.5 px-5 whitespace-nowrap font-bold ${
+                            u.rank === 'ADMIN' ||
+                            (u.email && (ADMIN_EMAILS as readonly string[]).includes(u.email.toLowerCase()))
+                              ? 'text-rose-300 tracking-wide'
+                              : 'text-amber-200 font-medium'
+                          }`}
+                        >
+                          {u.rank === 'ADMIN' ||
+                          (u.email && (ADMIN_EMAILS as readonly string[]).includes(u.email.toLowerCase()))
+                            ? 'ADMIN'
+                            : u.rank === 'PLAYER'
+                            ? 'Oddiy'
+                            : u.rank}
                         </td>
                         <td className="py-3.5 px-5 text-right font-mono tabular-nums text-white">
                           {formatNum(u.shards)}
@@ -1111,6 +1124,7 @@ export function AdminPanelView() {
                 <option value="PLAYER" className="bg-[#12141c]">Oddiy</option>
                 <option value="ACE" className="bg-[#12141c]">ACE</option>
                 <option value="ACE+" className="bg-[#12141c]">ACE+</option>
+                <option value="ADMIN" className="bg-[#12141c]">ADMIN</option>
               </select>
             </label>
 

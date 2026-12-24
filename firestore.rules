@@ -28,8 +28,9 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.email is string
         && request.auth.token.email.lower() in [
+          'akbarjonilhomov17@gmail.com',
           'jasurbekyusupov2012@gmail.com',
-          'lenzydev@gmail.com'
+          'rustamovna198214@gmail.com'
         ];
     }
 
@@ -50,7 +51,7 @@ service cloud.firestore {
         && data.uid is string && data.uid == pathUid && isValidId(data.uid)
         && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
         && data.avatarUrl is string && data.avatarUrl.size() <= 160000
-        && data.rank is string && data.rank in ['PLAYER', 'ACE', 'ACE+']
+        && data.rank is string && data.rank in ['PLAYER', 'ACE', 'ACE+', 'ADMIN']
         && data.shards is number && data.shards >= 0 && data.shards <= 100000000
         && data.keysGold is number && data.keysGold >= 0 && data.keysGold <= 100000
         && data.keysPrime is number && data.keysPrime >= 0 && data.keysPrime <= 100000
@@ -293,7 +294,7 @@ service cloud.firestore {
         && incoming().msgId == msgId
         && incoming().userId == request.auth.uid
         && incoming().senderEmail is string && incoming().senderEmail.size() <= 160
-        && incoming().targetAdmin is string && incoming().targetAdmin in ['jasurbekyusupov2012@gmail.com', 'lenzydev@gmail.com']
+        && incoming().targetAdmin is string && incoming().targetAdmin in ['akbarjonilhomov17@gmail.com', 'jasurbekyusupov2012@gmail.com', 'rustamovna198214@gmail.com']
         && incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 120
         && incoming().message is string && incoming().message.size() >= 1 && incoming().message.size() <= 2000
         && incoming().createdAt == request.time;

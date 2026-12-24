@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { X, Mail, Lock, User as UserIcon, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { X, Mail, Lock, User as UserIcon, AlertCircle, ArrowRight, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../contexts/AuthContext';
+import { auth } from '../lib/firebase';
 import { ASSETS } from '../lib/catalog';
 
 interface AuthModalProps {
@@ -71,7 +73,7 @@ function mapFirebaseAuthError(err: unknown): string {
 }
 
 export function AuthModal({ open, onClose }: AuthModalProps) {
-  const { signInWithGoogle, signInWithEmail, registerWithEmail } = useAuth();
+  const { signInWithEmail, registerWithEmail } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -79,15 +81,22 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
   const [nickname, setNickname] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   if (!open) return null;
 
-  const handleGoogle = async () => {
+  const handleForgotPassword = async () => {
     setError(null);
+    setInfo(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Parolni tiklash uchun avval Gmail manzilingizni kiriting.');
+      return;
+    }
     setBusy(true);
     try {
-      await signInWithGoogle();
-      onClose();
+      await sendPasswordResetEmail(auth, trimmedEmail);
+      setInfo(`Parolni tiklash havolasi ${trimmedEmail} manziliga yuborildi (Spam papkasini ham tekshiring).`);
     } catch (err) {
       setError(mapFirebaseAuthError(err));
     } finally {
@@ -163,47 +172,14 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           </p>
         </div>
 
-        {/* Google Sign-in */}
-        <button
-          type="button"
-          onClick={handleGoogle}
-          disabled={busy}
-          className="w-full py-3 px-4 rounded-xl bg-white text-[#111318] font-semibold text-sm flex items-center justify-center gap-3 hover:bg-amber-50 transition-colors disabled:opacity-60 cursor-pointer"
-        >
-          <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-            />
-          </svg>
-          <span>Google akkaunt bilan kirish</span>
-        </button>
-
-        <div className="my-5 flex items-center gap-3 text-xs text-white/40">
-          <div className="h-px flex-1 bg-white/12" />
-          <span>yoki Gmail va parol</span>
-          <div className="h-px flex-1 bg-white/12" />
-        </div>
-
         {/* Mode switch */}
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/40 border border-white/10 mb-4">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/40 border border-white/10 mb-5">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setError(null);
+              setInfo(null);
             }}
             className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
               mode === 'login' ? 'bg-white/14 text-white' : 'text-white/55 hover:text-white'
@@ -216,6 +192,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             onClick={() => {
               setMode('register');
               setError(null);
+              setInfo(null);
             }}
             className={`py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
               mode === 'register' ? 'bg-white/14 text-white' : 'text-white/55 hover:text-white'
@@ -286,6 +263,13 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             </div>
           </label>
 
+          {info && (
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-100">
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+              <span>{info}</span>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-100">
               <AlertCircle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
@@ -301,6 +285,17 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             <span>{busy ? 'Kutilmoqda...' : mode === 'login' ? 'Kirish' : 'Hisob ochish'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+
+          {mode === 'login' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleForgotPassword()}
+              className="w-full text-center text-xs text-white/60 hover:text-amber-300 transition-colors pt-1 cursor-pointer disabled:opacity-50"
+            >
+              Parolni unutdingizmi?
+            </button>
+          )}
         </form>
       </div>
     </div>

@@ -47,8 +47,16 @@ export function LeaderboardView({ profiles, loading }: LeaderboardViewProps) {
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-bold text-white truncate">{player.nickname}</p>
-                  <p className="text-xs text-white/55">
-                    {player.rank === 'PLAYER' ? 'Oddiy o\'yinchi' : `${player.rank} Rank`}
+                  <p
+                    className={`text-xs ${
+                      player.rank === 'ADMIN' ? 'text-rose-300 font-bold' : 'text-white/55'
+                    }`}
+                  >
+                    {player.rank === 'ADMIN'
+                      ? 'ADMIN'
+                      : player.rank === 'PLAYER'
+                      ? 'Oddiy o\'yinchi'
+                      : `${player.rank} Rank`}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
@@ -118,7 +126,9 @@ export function LeaderboardView({ profiles, loading }: LeaderboardViewProps) {
                     <td className="py-3.5 px-5 whitespace-nowrap">
                       <span
                         className={
-                          player.rank === 'ACE+'
+                          player.rank === 'ADMIN'
+                            ? 'text-rose-300 font-bold tracking-wide'
+                            : player.rank === 'ACE+'
                             ? 'text-amber-300 font-semibold'
                             : player.rank === 'ACE'
                             ? 'text-purple-300 font-semibold'

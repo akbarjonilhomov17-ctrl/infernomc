@@ -1,4 +1,4 @@
-export type RankType = 'PLAYER' | 'ACE' | 'ACE+';
+export type RankType = 'PLAYER' | 'ACE' | 'ACE+' | 'ADMIN';
 export type BgPreset = 'netherite' | 'diamond' | 'emerald' | 'gold';
 export type RankingCategory = 'kill' | 'death' | 'money' | 'playtime';
 export type OrderStatus = 'pending' | 'approved' | 'fake' | 'rejected';
@@ -29,8 +29,9 @@ export interface SupportMessage {
 }
 
 export const ADMIN_EMAILS = [
+  'akbarjonilhomov17@gmail.com',
   'jasurbekyusupov2012@gmail.com',
-  'lenzydev@gmail.com',
+  'rustamovna198214@gmail.com',
 ] as const;
 
 export function isAuthorizedAdmin(email?: string | null, emailVerified?: boolean | null): boolean {

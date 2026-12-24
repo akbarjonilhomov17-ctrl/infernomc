@@ -58,15 +58,19 @@ export function ProfileView({
     user,
     profile,
     authReady,
+    isAdmin,
     activeBgPreset,
     setActiveBgPreset,
     updateUserProfile,
+    resendVerificationEmail,
+    reloadAuthUser,
     logout,
   } = useAuth();
 
   const [nickname, setNickname] = useState('');
   const [savingNick, setSavingNick] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [verifyingEmail, setVerifyingEmail] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
@@ -342,6 +346,62 @@ export function ProfileView({
         </button>
       </div>
 
+      {!user.emailVerified && (
+        <div className="glass-panel rounded-2xl p-4 sm:p-5 border border-amber-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-sm font-bold text-amber-200">Gmailingiz hali tasdiqlanmagan</p>
+            <p className="text-xs text-white/70">
+              {user.email} pochtasiga yuborilgan havolani bosing (Spam papkasini ham tekshiring). Admin huquqlari Gmail tasdiqlangach avtomatik ochiladi.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={verifyingEmail}
+              onClick={async () => {
+                setVerifyingEmail(true);
+                setFeedback(null);
+                try {
+                  await resendVerificationEmail();
+                  setFeedback({ type: 'ok', text: `Tasdiqlash havolasi ${user.email} manziliga qayta yuborildi.` });
+                } catch (err) {
+                  setFeedback({
+                    type: 'err',
+                    text: err instanceof Error ? err.message : 'Havola yuborib bo\'lmadi.',
+                  });
+                } finally {
+                  setVerifyingEmail(false);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+            >
+              Qayta yuborish
+            </button>
+            <button
+              type="button"
+              disabled={verifyingEmail}
+              onClick={async () => {
+                setVerifyingEmail(true);
+                setFeedback(null);
+                try {
+                  const ok = await reloadAuthUser();
+                  setFeedback(
+                    ok
+                      ? { type: 'ok', text: 'Gmail muvaffaqiyatli tasdiqlandi!' }
+                      : { type: 'err', text: 'Hali tasdiqlanmagan. Pochtadagi havolani bosing va qayta urinib ko\'ring.' }
+                  );
+                } finally {
+                  setVerifyingEmail(false);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              Tasdiqladim, yangilash
+            </button>
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`p-3.5 rounded-xl text-sm border ${
@@ -360,14 +420,20 @@ export function ProfileView({
           <p className="text-xs text-white/55">Joriy Rank</p>
           <p
             className={`mt-1.5 text-2xl font-bold ${
-              profile?.rank === 'ACE+'
+              isAdmin || profile?.rank === 'ADMIN'
+                ? 'text-rose-300'
+                : profile?.rank === 'ACE+'
                 ? 'text-amber-300'
                 : profile?.rank === 'ACE'
                 ? 'text-purple-300'
                 : 'text-white'
             }`}
           >
-            {profile?.rank === 'PLAYER' ? 'Oddiy' : profile?.rank || 'Oddiy'}
+            {isAdmin || profile?.rank === 'ADMIN'
+              ? 'ADMIN'
+              : profile?.rank === 'PLAYER'
+              ? 'Oddiy'
+              : profile?.rank || 'Oddiy'}
           </p>
         </div>
         <div className="glass-panel-soft rounded-2xl p-5">

@@ -77,6 +77,7 @@ export function sanitizeNickname(raw: string): string {
 }
 
 export function rankPriority(rank: string): number {
+  if (rank === 'ADMIN') return 10;
   if (rank === 'ACE+') return 3;
   if (rank === 'ACE') return 2;
   return 1;

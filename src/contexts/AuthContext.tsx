@@ -3,9 +3,9 @@ import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updateProfile,
   User,
@@ -21,7 +21,6 @@ import {
 import {
   auth,
   db,
-  googleProvider,
   handleFirestoreError,
   OperationType,
   testFirestoreConnection,
@@ -45,9 +44,10 @@ interface AuthContextValue {
   isAdmin: boolean;
   activeBgPreset: BgPreset;
   setActiveBgPreset: (preset: BgPreset) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, nickname: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  reloadAuthUser: () => Promise<boolean>;
   logout: () => Promise<void>;
   updateUserProfile: (patch: {
     nickname?: string;
@@ -121,10 +121,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<ServerSettings>(DEFAULT_SERVER_SETTINGS);
   const [activeBgPreset, setActiveBgPresetState] = useState<BgPreset>(readStoredTheme);
   const [authReady, setAuthReady] = useState(false);
+  const [authRevision, setAuthRevision] = useState(0);
   const ensureInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const pendingNicknameRef = useRef<string | null>(null);
 
-  const isAdmin = Boolean(user && isAuthorizedAdmin(user.email, user.emailVerified));
+  // authRevision ensures emailVerified changes after reload() recompute isAdmin immediately
+  const isAdmin = Boolean(authRevision >= 0 && user && isAuthorizedAdmin(user.email, user.emailVerified));
 
   // Initial Firestore connectivity test + live server settings listener
   useEffect(() => {
@@ -165,8 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const profileRef = doc(db, 'profiles', u.uid);
       const privRef = doc(db, 'user_private', u.uid);
-      const isGoogle = u.providerData.some((p) => p.providerId === 'google.com');
-      const providerId: 'google' | 'password' = isGoogle ? 'google' : 'password';
+      const providerId: 'google' | 'password' = 'password';
 
       try {
         await runTransaction(db, async (tx) => {
@@ -274,7 +275,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (snap.exists()) {
           const p = snap.data() as PlayerProfile;
-          setProfile(p);
+          const userIsAdmin = isAuthorizedAdmin(user.email, user.emailVerified);
+          if (userIsAdmin && p.rank !== 'ADMIN') {
+            updateDoc(profileRef, {
+              rank: 'ADMIN',
+              updatedAt: serverTimestamp(),
+            }).catch((err) => {
+              console.warn('Admin rank sync skipped:', err);
+            });
+            setProfile({ ...p, rank: 'ADMIN' });
+          } else {
+            setProfile(p);
+          }
           if (isValidThemeId(p.bgPreset)) {
             setActiveBgPresetState(p.bgPreset);
             try {
@@ -294,22 +306,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [authReady, user?.uid]);
 
-  const signInWithGoogle = useCallback(async () => {
-    // Call signInWithPopup immediately without a preceding await so browsers
-    // preserve the click user-activation gesture and do not block the popup.
-    const cred = await signInWithPopup(auth, googleProvider);
-    try {
-      await ensureProfile(cred.user);
-    } catch (err) {
-      console.error('Google login succeeded, profile sync warning:', err);
-    }
-  }, [ensureProfile]);
-
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       await ensureProfile(cred.user);
+      setAuthRevision((v) => v + 1);
     },
     [ensureProfile]
   );
@@ -328,7 +330,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // non-fatal
           }
         }
+        try {
+          await sendEmailVerification(cred.user);
+        } catch (verifyErr) {
+          console.warn('Email verification send skipped:', verifyErr);
+        }
         await ensureProfile(cred.user, cleanNick);
+        setAuthRevision((v) => v + 1);
       } catch (err) {
         pendingNicknameRef.current = null;
         throw err;
@@ -336,6 +344,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [ensureProfile]
   );
+
+  const resendVerificationEmail = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('Tizimga kirmagansiz.');
+    await sendEmailVerification(current);
+  }, []);
+
+  const reloadAuthUser = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    await current.getIdToken(true);
+    setUser(auth.currentUser);
+    setAuthRevision((v) => v + 1);
+    return Boolean(auth.currentUser?.emailVerified);
+  }, []);
 
   const logout = useCallback(async () => {
     await signOut(auth);
@@ -405,9 +429,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAdmin,
         activeBgPreset,
         setActiveBgPreset,
-        signInWithGoogle,
         signInWithEmail,
         registerWithEmail,
+        resendVerificationEmail,
+        reloadAuthUser,
         logout,
         updateUserProfile,
         refreshProfile,

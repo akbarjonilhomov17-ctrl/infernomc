@@ -8,7 +8,7 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "nickname": { "type": "string", "minLength": 2, "maxLength": 32 },
         "avatarUrl": { "type": "string", "maxLength": 160000 },
-        "rank": { "type": "string", "enum": ["PLAYER", "ACE", "ACE+"] },
+        "rank": { "type": "string", "enum": ["PLAYER", "ACE", "ACE+", "ADMIN"] },
         "shards": { "type": "number" },
         "keysGold": { "type": "number" },
         "keysPrime": { "type": "number" },
@@ -119,7 +119,7 @@
         "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderEmail": { "type": "string", "maxLength": 160 },
-        "targetAdmin": { "type": "string", "enum": ["jasurbekyusupov2012@gmail.com", "lenzydev@gmail.com"] },
+        "targetAdmin": { "type": "string", "enum": ["akbarjonilhomov17@gmail.com", "jasurbekyusupov2012@gmail.com", "rustamovna198214@gmail.com"] },
         "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
         "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" }
