@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    // Strictly restricted to the exact two verified admin Gmail accounts requested by the owner.
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'jasurbekyusupov2012@gmail.com',
+          'lenzydev@gmail.com'
+        ];
+    }
+
+    // Validation blueprint: Profile (no PII)
+    function isValidProfile(data, pathUid) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'avatarUrl', 'rank', 'shards',
+          'keysGold', 'keysPrime', 'keysCrimson', 'keysAmetis',
+          'totalKeys', 'totalSpent', 'ordersCount', 'bgPreset',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'nickname', 'avatarUrl', 'rank', 'shards',
+          'keysGold', 'keysPrime', 'keysCrimson', 'keysAmetis',
+          'totalKeys', 'totalSpent', 'ordersCount', 'bgPreset',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == pathUid && isValidId(data.uid)
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
+        && data.avatarUrl is string && data.avatarUrl.size() <= 160000
+        && data.rank is string && data.rank in ['PLAYER', 'ACE', 'ACE+']
+        && data.shards is number && data.shards >= 0 && data.shards <= 100000000
+        && data.keysGold is number && data.keysGold >= 0 && data.keysGold <= 100000
+        && data.keysPrime is number && data.keysPrime >= 0 && data.keysPrime <= 100000
+        && data.keysCrimson is number && data.keysCrimson >= 0 && data.keysCrimson <= 100000
+        && data.keysAmetis is number && data.keysAmetis >= 0 && data.keysAmetis <= 100000
+        && data.totalKeys is number && data.totalKeys >= 0 && data.totalKeys <= 400000
+        && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 1000000000
+        && data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 100000
+        && data.bgPreset is string && data.bgPreset in ['netherite', 'diamond', 'emerald', 'gold', 'inferno', 'nether', 'bastion', 'amethyst', 'depths', 'end', 'obsidian', 'custom']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: UserPrivate (PII isolated)
+    function isValidUserPrivate(data, pathUid) {
+      return data.keys().hasAll(['uid', 'email', 'authProvider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'authProvider', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == pathUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.authProvider is string && data.authProvider in ['google', 'password']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: UserBackground
+    function isValidUserBackground(data, pathUid) {
+      return data.keys().hasAll(['uid', 'imageData', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'imageData', 'updatedAt'])
+        && data.uid is string && data.uid == pathUid && isValidId(data.uid)
+        && data.imageData is string && data.imageData.size() >= 10 && data.imageData.size() <= 420000
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Order
+    function isValidOrder(data, pathOrderId) {
+      return data.keys().hasAll([
+          'orderId', 'userId', 'nickname', 'itemsSummary', 'itemType',
+          'items', 'totalPrice', 'status', 'adminNote', 'reviewedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'userId', 'nickname', 'itemsSummary', 'itemType',
+          'items', 'totalPrice', 'status', 'adminNote', 'reviewedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.orderId is string && data.orderId == pathOrderId && isValidId(data.orderId)
+        && data.userId is string && isValidId(data.userId)
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
+        && data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 300
+        && data.itemType is string && data.itemType in ['rank', 'key', 'shards', 'mixed']
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 15 && data.items[0] is map
+        && data.totalPrice is number && data.totalPrice > 0 && data.totalPrice <= 100000000
+        && data.status is string && data.status in ['pending', 'approved', 'fake', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 300
+        && data.reviewedBy is string && data.reviewedBy.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: OrderReceipt
+    function isValidOrderReceipt(data, pathOrderId) {
+      return data.keys().hasAll(['orderId', 'userId', 'receiptImage', 'fileName', 'createdAt'])
+        && data.keys().hasOnly(['orderId', 'userId', 'receiptImage', 'fileName', 'createdAt'])
+        && data.orderId is string && data.orderId == pathOrderId && isValidId(data.orderId)
+        && data.userId is string && isValidId(data.userId)
+        && data.receiptImage is string && data.receiptImage.size() >= 20 && data.receiptImage.size() <= 650000
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: ServerSettings
+    function isValidServerSettings(data) {
+      return data.keys().hasAll([
+          'serverName', 'serverIp', 'serverPort', 'serverVersion',
+          'onlinePlayers', 'maxPlayers', 'serverStatus',
+          'cardNumber', 'cardHolder', 'telegramUrl', 'discordUrl', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'serverName', 'serverIp', 'serverPort', 'serverVersion',
+          'onlinePlayers', 'maxPlayers', 'serverStatus',
+          'cardNumber', 'cardHolder', 'telegramUrl', 'discordUrl', 'updatedAt'
+        ])
+        && data.serverName is string && data.serverName.size() >= 1 && data.serverName.size() <= 60
+        && data.serverIp is string && data.serverIp.size() >= 1 && data.serverIp.size() <= 100
+        && data.serverPort is string && data.serverPort.size() <= 16
+        && data.serverVersion is string && data.serverVersion.size() <= 40
+        && data.onlinePlayers is number && data.onlinePlayers >= 0 && data.onlinePlayers <= 100000
+        && data.maxPlayers is number && data.maxPlayers >= 1 && data.maxPlayers <= 100000
+        && data.serverStatus is string && data.serverStatus in ['online', 'maintenance', 'offline']
+        && data.cardNumber is string && data.cardNumber.size() <= 32
+        && data.cardHolder is string && data.cardHolder.size() <= 80
+        && data.telegramUrl is string && data.telegramUrl.size() <= 160
+        && data.discordUrl is string && data.discordUrl.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    // Public profiles (no PII; readable for leaderboard & stats)
+    match /profiles/{uid} {
+      allow get: if isValidId(uid);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidProfile(incoming(), uid)
+        && incoming().rank == 'PLAYER'
+        && incoming().shards == 0
+        && incoming().keysGold == 0
+        && incoming().keysPrime == 0
+        && incoming().keysCrimson == 0
+        && incoming().keysAmetis == 0
+        && incoming().totalKeys == 0
+        && incoming().totalSpent == 0
+        && incoming().ordersCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'avatarUrl', 'bgPreset', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Private PII records (strictly owner or admin)
+    match /user_private/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserPrivate(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserPrivate(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(uid) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'authProvider', 'updatedAt']);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Custom uploaded background wallpaper (strictly owner or admin)
+    match /user_backgrounds/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserBackground(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // Store orders (owner sees own; admins see all & review)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(orderId)
+        && isAdmin()
+        && isValidOrder(incoming(), orderId)
+        && incoming().orderId == existing().orderId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'updatedAt']);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Isolated receipt proof images (strictly owner or admin)
+    match /order_receipts/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrderReceipt(incoming(), orderId)
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Public server and payment card settings (admin write only)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'server';
+      allow list: if false;
+      allow create, update: if isValidId(settingId)
+        && settingId == 'server'
+        && isAdmin()
+        && isValidServerSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // In-game server rankings (Top Kill, Top Death, Top Money, Top Playtime)
+    match /server_rankings/{category} {
+      allow get: if isValidId(category) && category in ['kill', 'death', 'money', 'playtime'];
+      allow list: if true;
+      allow create, update: if isValidId(category)
+        && category in ['kill', 'death', 'money', 'playtime']
+        && isAdmin()
+        && incoming().keys().hasAll(['category', 'entries', 'updatedAt'])
+        && incoming().keys().hasOnly(['category', 'entries', 'updatedAt'])
+        && incoming().category == category
+        && incoming().entries is list
+        && incoming().entries.size() <= 50
+        && (incoming().entries.size() == 0 || incoming().entries[0] is map)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(category) && isAdmin();
+    }
+
+    // Support messages / complaints sent to the two admin Gmail accounts
+    match /support_messages/{msgId} {
+      allow get: if isValidId(msgId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(msgId)
+        && incoming().keys().hasAll(['msgId', 'userId', 'senderEmail', 'targetAdmin', 'subject', 'message', 'createdAt'])
+        && incoming().keys().hasOnly(['msgId', 'userId', 'senderEmail', 'targetAdmin', 'subject', 'message', 'createdAt'])
+        && incoming().msgId == msgId
+        && incoming().userId == request.auth.uid
+        && incoming().senderEmail is string && incoming().senderEmail.size() <= 160
+        && incoming().targetAdmin is string && incoming().targetAdmin in ['jasurbekyusupov2012@gmail.com', 'lenzydev@gmail.com']
+        && incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 120
+        && incoming().message is string && incoming().message.size() >= 1 && incoming().message.size() <= 2000
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(msgId) && isAdmin();
+    }
+  }
+}

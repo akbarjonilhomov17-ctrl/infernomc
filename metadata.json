@@ -1,0 +1,6 @@
+{
+  "name": "INFERNO SMP",
+  "description": "INFERNO SMP Minecraft serverining rasmiy onlayn do'koni, liderlar jadvali, server statistikasi, shaxsiy kabinet va admin paneli.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Player Profile",
+      "description": "Public player profile and game inventory stats displayed on leaderboard and profile pages (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "avatarUrl": { "type": "string", "maxLength": 160000 },
+        "rank": { "type": "string", "enum": ["PLAYER", "ACE", "ACE+"] },
+        "shards": { "type": "number" },
+        "keysGold": { "type": "number" },
+        "keysPrime": { "type": "number" },
+        "keysCrimson": { "type": "number" },
+        "keysAmetis": { "type": "number" },
+        "totalKeys": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "ordersCount": { "type": "number" },
+        "bgPreset": { "type": "string", "enum": ["netherite", "diamond", "emerald", "gold", "inferno", "nether", "bastion", "amethyst", "depths", "end", "obsidian", "custom"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nickname", "avatarUrl", "rank", "shards", "keysGold", "keysPrime", "keysCrimson", "keysAmetis", "totalKeys", "totalSpent", "ordersCount", "bgPreset", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "Private User Account Info",
+      "description": "PII isolated from public profiles, readable only by owner and authorized admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "authProvider": { "type": "string", "enum": ["google", "password"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "authProvider", "createdAt", "updatedAt"]
+    },
+    "UserBackground": {
+      "title": "Custom User Background",
+      "description": "Compressed custom wallpaper uploaded by the user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "imageData": { "type": "string", "maxLength": 420000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "imageData", "updatedAt"]
+    },
+    "Order": {
+      "title": "Store Order",
+      "description": "Store purchase awaiting or completed admin verification.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "itemsSummary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "itemType": { "type": "string", "enum": ["rank", "key", "shards", "mixed"] },
+        "items": { "type": "array", "description": "Bounded list of purchased items (max 15)." },
+        "totalPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "fake", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "nickname", "itemsSummary", "itemType", "items", "totalPrice", "status", "adminNote", "reviewedBy", "createdAt", "updatedAt"]
+    },
+    "OrderReceipt": {
+      "title": "Order Receipt Image",
+      "description": "Compressed payment receipt image attached to an order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptImage": { "type": "string", "maxLength": 650000 },
+        "fileName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "receiptImage", "fileName", "createdAt"]
+    },
+    "ServerSettings": {
+      "title": "Server and Payment Settings",
+      "description": "Publicly readable server info and payment card configured by admins.",
+      "type": "object",
+      "properties": {
+        "serverName": { "type": "string", "maxLength": 60 },
+        "serverIp": { "type": "string", "maxLength": 100 },
+        "serverPort": { "type": "string", "maxLength": 16 },
+        "serverVersion": { "type": "string", "maxLength": 40 },
+        "onlinePlayers": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "serverStatus": { "type": "string", "enum": ["online", "maintenance", "offline"] },
+        "cardNumber": { "type": "string", "maxLength": 32 },
+        "cardHolder": { "type": "string", "maxLength": 80 },
+        "telegramUrl": { "type": "string", "maxLength": 160 },
+        "discordUrl": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serverName", "serverIp", "serverPort", "serverVersion", "onlinePlayers", "maxPlayers", "serverStatus", "cardNumber", "cardHolder", "telegramUrl", "discordUrl", "updatedAt"]
+    },
+    "ServerRanking": {
+      "title": "In-Game Server Ranking",
+      "description": "Top Kill, Top Death, Top Money, and Top Playtime leaderboards synced from the Minecraft server or edited by admins.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["kill", "death", "money", "playtime"] },
+        "entries": { "type": "array", "description": "Bounded list of ranking rows (max 50)." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "entries", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "Support Message",
+      "description": "Complaints and support inquiries directed to one of the two authorized admin Gmail accounts.",
+      "type": "object",
+      "properties": {
+        "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderEmail": { "type": "string", "maxLength": 160 },
+        "targetAdmin": { "type": "string", "enum": ["jasurbekyusupov2012@gmail.com", "lenzydev@gmail.com"] },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["msgId", "userId", "senderEmail", "targetAdmin", "subject", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Public player profile and inventory stats for leaderboard and cabinet."
+    },
+    "/user_private/{uid}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated private user email and auth provider metadata."
+    },
+    "/user_backgrounds/{uid}": {
+      "schema": { "$ref": "#/entities/UserBackground" },
+      "description": "Optional compressed custom background wallpaper per user."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Store orders submitted by users and reviewed by admins."
+    },
+    "/order_receipts/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderReceipt" },
+      "description": "Compressed payment receipt images isolated from order list queries."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ServerSettings" },
+      "description": "Public server configuration and payment card details edited only by admins."
+    },
+    "/server_rankings/{category}": {
+      "schema": { "$ref": "#/entities/ServerRanking" },
+      "description": "Public in-game server rankings (kill, death, money, playtime) managed by admins."
+    },
+    "/support_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "User complaints and support messages readable only by the two authorized admins."
+    }
+  }
+}

@@ -1,0 +1,602 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Camera,
+  LogOut,
+  Check,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Save,
+  ShoppingBag,
+  Minus,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { useAuth } from '../contexts/AuthContext';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  AVATAR_PRESETS,
+  BG_PRESETS,
+  formatDate,
+  formatNum,
+  formatUZS,
+} from '../lib/catalog';
+import { compressImageFile } from '../lib/imageUtils';
+import { BgPreset, CartItem, StoreOrder } from '../types';
+
+interface ProfileViewProps {
+  onOpenAuth: () => void;
+  cart: CartItem[];
+  onUpdateCartQty: (id: string, delta: number) => void;
+  onRemoveCartItem: (id: string) => void;
+  onOpenCheckout: () => void;
+  onGoToStore: () => void;
+}
+
+export function ProfileView({
+  onOpenAuth,
+  cart,
+  onUpdateCartQty,
+  onRemoveCartItem,
+  onOpenCheckout,
+  onGoToStore,
+}: ProfileViewProps) {
+  const {
+    user,
+    profile,
+    authReady,
+    activeBgPreset,
+    setActiveBgPreset,
+    updateUserProfile,
+    logout,
+  } = useAuth();
+
+  const [nickname, setNickname] = useState('');
+  const [savingNick, setSavingNick] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+
+  useEffect(() => {
+    if (profile?.nickname) setNickname(profile.nickname);
+  }, [profile?.nickname]);
+
+  // Live orders listener for the signed-in user
+  useEffect(() => {
+    if (!authReady || !user?.uid) {
+      setOrders([]);
+      setOrdersLoading(false);
+      return;
+    }
+    setOrdersLoading(true);
+    const q = query(
+      collection(db, 'orders'),
+      where('userId', '==', user.uid),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: StoreOrder[] = snap.docs.map((d) => d.data() as StoreOrder);
+        list.sort((a, b) => {
+          const ta =
+            a.createdAt && typeof a.createdAt === 'object' && 'toMillis' in a.createdAt
+              ? (a.createdAt as { toMillis: () => number }).toMillis()
+              : 0;
+          const tb =
+            b.createdAt && typeof b.createdAt === 'object' && 'toMillis' in b.createdAt
+              ? (b.createdAt as { toMillis: () => number }).toMillis()
+              : 0;
+          return tb - ta;
+        });
+        setOrders(list);
+        setOrdersLoading(false);
+      },
+      (err) => {
+        setOrdersLoading(false);
+        handleFirestoreError(err, OperationType.LIST, 'orders');
+      }
+    );
+    return unsub;
+  }, [authReady, user?.uid]);
+
+  if (!user) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-20">
+        <div className="glass-panel rounded-2xl p-8 text-center space-y-4">
+          <h1 className="text-2xl font-bold text-white">Shaxsiy kabinet</h1>
+          <p className="text-sm text-white/65">
+            Profilingizni boshqarish, savatdagi tovarlar, orqa fon mavzulari va buyurtmalarni
+            kuzatish uchun hisobingizga kiring.
+          </p>
+          <button
+            onClick={onOpenAuth}
+            className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] font-bold text-sm cursor-pointer"
+          >
+            Hisobga kirish
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const cartTotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+
+  const handleSaveNickname = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setSavingNick(true);
+    try {
+      await updateUserProfile({ nickname });
+      setFeedback({ type: 'ok', text: 'Nick muvaffaqiyatli saqlandi.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Nickni saqlab bo\'lmadi.',
+      });
+    } finally {
+      setSavingNick(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFeedback(null);
+    setUploadingAvatar(true);
+    try {
+      const dataUrl = await compressImageFile(file, {
+        maxWidth: 200,
+        maxHeight: 200,
+        quality: 0.78,
+        maxChars: 140000,
+      });
+      await updateUserProfile({ avatarUrl: dataUrl });
+      setFeedback({ type: 'ok', text: 'Profil rasmi yangilandi.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Rasmni yuklab bo\'lmadi.',
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handlePresetAvatar = async (url: string) => {
+    setFeedback(null);
+    try {
+      await updateUserProfile({ avatarUrl: url });
+      setFeedback({ type: 'ok', text: 'Profil rasmi o\'zgartirildi.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Xatolik yuz berdi.',
+      });
+    }
+  };
+
+  const handleBgPreset = async (preset: BgPreset) => {
+    setFeedback(null);
+    try {
+      await setActiveBgPreset(preset);
+      const label = BG_PRESETS.find((b) => b.id === preset)?.label || preset;
+      setFeedback({ type: 'ok', text: `${label} foni yoqildi!` });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Orqa fonni saqlab bo\'lmadi.',
+      });
+    }
+  };
+
+  const statusDisplay = (status: StoreOrder['status']) => {
+    if (status === 'pending') {
+      return { label: 'Admin tekshiryapti, kuting', cls: 'text-amber-300', icon: Clock };
+    }
+    if (status === 'approved') {
+      return { label: 'Tasdiqlangan · Berildi', cls: 'text-emerald-300', icon: CheckCircle2 };
+    }
+    if (status === 'fake') {
+      return { label: 'Soxta chek', cls: 'text-rose-300', icon: AlertTriangle };
+    }
+    return { label: 'Rad etilgan', cls: 'text-rose-300', icon: XCircle };
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            Shaxsiy kabinet
+          </h1>
+          <p className="mt-1 text-sm text-white/60 truncate">{user.email}</p>
+        </div>
+        <button
+          onClick={() => void logout()}
+          className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-rose-500/20 border border-white/14 hover:border-rose-400/40 text-sm font-semibold text-white flex items-center gap-2 self-start sm:self-auto transition-colors cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Chiqish</span>
+        </button>
+      </div>
+
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl text-sm border ${
+            feedback.type === 'ok'
+              ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+              : 'bg-rose-500/15 border-rose-400/35 text-rose-100'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* Inventory & Stats Overview */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="glass-panel-soft rounded-2xl p-5">
+          <p className="text-xs text-white/55">Joriy Rank</p>
+          <p
+            className={`mt-1.5 text-2xl font-bold ${
+              profile?.rank === 'ACE+'
+                ? 'text-amber-300'
+                : profile?.rank === 'ACE'
+                ? 'text-purple-300'
+                : 'text-white'
+            }`}
+          >
+            {profile?.rank === 'PLAYER' ? 'Oddiy' : profile?.rank || 'Oddiy'}
+          </p>
+        </div>
+        <div className="glass-panel-soft rounded-2xl p-5">
+          <p className="text-xs text-white/55">Shards balansi</p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+            {formatNum(profile?.shards || 0)}
+          </p>
+        </div>
+        <div className="glass-panel-soft rounded-2xl p-5">
+          <p className="text-xs text-white/55">Jami kalitlar</p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-white tabular-nums">
+            {formatNum(profile?.totalKeys || 0)}
+          </p>
+        </div>
+        <div className="glass-panel-soft rounded-2xl p-5">
+          <p className="text-xs text-white/55">Jami donate</p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-amber-300 tabular-nums">
+            {formatUZS(profile?.totalSpent || 0)}
+          </p>
+        </div>
+      </div>
+
+      {/* SAVAT (Saved Cart Section) */}
+      <section className="glass-panel rounded-2xl overflow-hidden">
+        <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ShoppingBag className="w-5 h-5 text-amber-300" />
+            <div>
+              <h2 className="text-xl font-bold text-white">Savat</h2>
+              <p className="text-xs text-white/60">
+                Do'kondan saqlangan tovarlaringiz shu yerda turadi.
+              </p>
+            </div>
+          </div>
+
+          {cart.length > 0 && (
+            <button
+              onClick={onOpenCheckout}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
+            >
+              To'lovga o'tish ({formatUZS(cartTotal)})
+            </button>
+          )}
+        </div>
+
+        {cart.length === 0 ? (
+          <div className="p-8 sm:p-10 text-center space-y-3">
+            <p className="text-sm text-white/60">Savatingizda hozircha tovar yo'q.</p>
+            <button
+              onClick={onGoToStore}
+              className="px-4 py-2 rounded-lg bg-white/12 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer"
+            >
+              Do'konga o'tish
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/8">
+            {cart.map((item) => (
+              <div
+                key={item.id}
+                className="p-5 sm:px-6 flex flex-wrap items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white">{item.name}</p>
+                  <p className="text-xs text-white/55 font-mono tabular-nums">
+                    {formatUZS(item.unitPrice)} / dona
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {item.category !== 'rank' && (
+                    <div className="flex items-center gap-1 bg-black/40 border border-white/12 rounded-lg p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateCartQty(item.id, -1)}
+                        className="p-1.5 text-white/70 hover:text-white cursor-pointer"
+                        aria-label="Kamaytirish"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="font-mono text-xs text-white w-6 text-center tabular-nums">
+                        {item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateCartQty(item.id, 1)}
+                        className="p-1.5 text-white/70 hover:text-white cursor-pointer"
+                        aria-label="Oshirish"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  <span className="font-mono text-sm font-bold text-amber-300 tabular-nums w-28 text-right">
+                    {formatUZS(item.unitPrice * item.qty)}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => onRemoveCartItem(item.id)}
+                    className="p-1.5 text-white/45 hover:text-rose-300 transition-colors cursor-pointer"
+                    aria-label="O'chirish"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Keys Breakdown */}
+      <div className="glass-panel rounded-2xl p-6">
+        <h2 className="text-lg font-bold text-white mb-4">Sandiq kalitlari</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+          <div className="border-r border-white/10 last:border-r-0 pr-3">
+            <p className="text-xs text-yellow-300/85">GOLD KEYS</p>
+            <p className="font-mono text-xl font-bold text-white tabular-nums mt-1">
+              {formatNum(profile?.keysGold || 0)}
+            </p>
+          </div>
+          <div className="sm:border-r border-white/10 pr-3">
+            <p className="text-xs text-sky-300/85">PRIME KEYS</p>
+            <p className="font-mono text-xl font-bold text-white tabular-nums mt-1">
+              {formatNum(profile?.keysPrime || 0)}
+            </p>
+          </div>
+          <div className="border-r border-white/10 pr-3">
+            <p className="text-xs text-rose-300/85">CRIMSON KEYS</p>
+            <p className="font-mono text-xl font-bold text-white tabular-nums mt-1">
+              {formatNum(profile?.keysCrimson || 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-purple-300/85">AMETIS KEYS</p>
+            <p className="font-mono text-xl font-bold text-white tabular-nums mt-1">
+              {formatNum(profile?.keysAmetis || 0)}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Profile Settings Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Identity & Avatar */}
+        <section className="lg:col-span-5 glass-panel rounded-2xl p-6 space-y-6">
+          <h2 className="text-xl font-bold text-white">Profil va avatar</h2>
+
+          <div className="flex flex-wrap items-center gap-5">
+            {profile?.avatarUrl ? (
+              <img
+                src={profile.avatarUrl}
+                alt={profile.nickname}
+                referrerPolicy="no-referrer"
+                className="w-20 h-20 rounded-2xl object-cover bg-black/40 border border-white/20"
+              />
+            ) : (
+              <div className="w-20 h-20 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-2xl font-bold text-amber-200">
+                {(profile?.nickname || 'P').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/16 text-xs font-semibold text-white cursor-pointer transition-colors">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarUpload}
+                  className="hidden"
+                />
+                <Camera className="w-4 h-4 text-amber-300" />
+                <span>
+                  {uploadingAvatar ? 'Yuklanmoqda...' : 'Qurilmadan rasm yuklash'}
+                </span>
+              </label>
+              <p className="text-xs text-white/50">
+                JPG, PNG yoki WEBP · Avtomatik moslashtiriladi
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-white/60 mb-2.5">Yoki tayyor avatarni tanlang</p>
+            <div className="grid grid-cols-4 gap-3">
+              {AVATAR_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => void handlePresetAvatar(preset.url)}
+                  className={`rounded-xl overflow-hidden border transition-colors cursor-pointer aspect-square ${
+                    profile?.avatarUrl === preset.url
+                      ? 'border-amber-400'
+                      : 'border-white/15 hover:border-white/35'
+                  }`}
+                  title={preset.label}
+                >
+                  <img
+                    src={preset.url}
+                    alt={preset.label}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveNickname} className="space-y-3 pt-2 border-t border-white/10">
+            <label className="block">
+              <span className="block text-xs text-white/70 mb-1.5">Minecraft Nick</span>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={32}
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                className="glass-input w-full rounded-xl px-4 py-2.5 text-sm text-white"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={savingNick}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingNick ? 'Saqlanmoqda...' : 'Nickni saqlash'}</span>
+            </button>
+          </form>
+        </section>
+
+        {/* EXACT 4 Material Backgrounds: Netherite, Diamond, Zumrad, Oltin */}
+        <section className="lg:col-span-7 glass-panel rounded-2xl p-6 space-y-5">
+          <div>
+            <h2 className="text-xl font-bold text-white">Orqa fon</h2>
+            <p className="mt-1 text-xs text-white/60">
+              Netherite, Diamond, Zumrad yoki Oltin mavzusini tanlang — sayt foni darhol o'zgaradi.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {BG_PRESETS.map((bg) => {
+              const active = activeBgPreset === bg.id;
+              return (
+                <button
+                  key={bg.id}
+                  type="button"
+                  onClick={() => void handleBgPreset(bg.id)}
+                  className={`rounded-2xl overflow-hidden border-2 text-left transition-all cursor-pointer ${
+                    active ? 'border-white shadow-lg' : 'border-white/15 hover:border-white/35'
+                  }`}
+                >
+                  <div className="aspect-[16/9] w-full relative overflow-hidden bg-[#090a0f]">
+                    <img
+                      src={bg.image}
+                      alt={bg.label}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                    {active && (
+                      <span
+                        className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full text-[#090a0d] flex items-center justify-center shadow"
+                        style={{ backgroundColor: bg.accentHex }}
+                      >
+                        <Check className="w-4 h-4" />
+                      </span>
+                    )}
+                    <div className="absolute bottom-2.5 left-3 right-3 flex items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: bg.accentHex }}
+                      />
+                      <span className="text-sm font-bold text-white drop-shadow">{bg.label}</span>
+                    </div>
+                  </div>
+                  <p className="px-3.5 py-2.5 text-xs text-white/70 bg-black/40">{bg.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* User Orders History */}
+      <section className="glass-panel rounded-2xl overflow-hidden">
+        <div className="p-6 border-b border-white/10">
+          <h2 className="text-xl font-bold text-white">Mening buyurtmalarim</h2>
+          <p className="mt-1 text-xs text-white/60">
+            Chek tekshiruv holati real vaqtda yangilanadi.
+          </p>
+        </div>
+
+        {ordersLoading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2].map((i) => (
+              <div key={i} className="h-14 rounded-xl bg-white/5 animate-pulse" />
+            ))}
+          </div>
+        ) : orders.length === 0 ? (
+          <div className="p-10 text-center text-sm text-white/55">
+            Siz hali buyurtma bermagansiz.
+          </div>
+        ) : (
+          <div className="divide-y divide-white/8">
+            {orders.map((order) => {
+              const st = statusDisplay(order.status);
+              const Icon = st.icon;
+              return (
+                <div
+                  key={order.orderId}
+                  className="p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-sm font-semibold text-white">{order.itemsSummary}</p>
+                    <p className="text-xs text-white/55">
+                      Nick: {order.nickname}
+                      <span className="mx-2 text-white/25">·</span>
+                      <span>{formatDate(order.createdAt)}</span>
+                      <span className="mx-2 text-white/25">·</span>
+                      <span className="font-mono">{order.orderId}</span>
+                    </p>
+                    {order.adminNote && (
+                      <p className="text-xs text-white/75 pt-1">
+                        Admin izohi: {order.adminNote}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
+                    <span className="font-mono text-sm font-bold text-amber-300 tabular-nums">
+                      {formatUZS(order.totalPrice)}
+                    </span>
+                    <span className={`text-xs font-semibold flex items-center gap-1.5 ${st.cls}`}>
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{st.label}</span>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
