@@ -92,6 +92,9 @@ export function AdminPanelView() {
   const [editCrimson, setEditCrimson] = useState(0);
   const [editAmetis, setEditAmetis] = useState(0);
 
+  // Delete user confirmation modal
+  const [deletingUser, setDeletingUser] = useState<(PlayerProfile & { email?: string }) | null>(null);
+
   // Settings form
   const [formSettings, setFormSettings] = useState<ServerSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -375,6 +378,37 @@ export function AdminPanelView() {
       setNotice({
         type: 'err',
         text: err instanceof Error ? err.message : 'Saqlashda xatolik yuz berdi.',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deletingUser) return;
+    if (deletingUser.uid === user.uid) {
+      setNotice({ type: 'err', text: 'O\'zingizning admin akkauntingizni bu yerdan o\'chira olmaysiz.' });
+      setDeletingUser(null);
+      return;
+    }
+    setBusyId(deletingUser.uid);
+    setNotice(null);
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'profiles', deletingUser.uid));
+      batch.delete(doc(db, 'user_private', deletingUser.uid));
+      batch.delete(doc(db, 'user_backgrounds', deletingUser.uid));
+      await batch.commit();
+      setNotice({
+        type: 'ok',
+        text: `${deletingUser.nickname} bazadan o'chirildi. Agar Gmail loginini ham butunlay o'chirmoqchi bo'lsangiz, Firebase Console → Authentication → Users dan o'chiring.`,
+      });
+      setDeletingUser(null);
+      await loadUsers();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Foydalanuvchini o\'chirib bo\'lmadi.',
       });
     } finally {
       setBusyId(null);
@@ -734,13 +768,26 @@ export function AdminPanelView() {
                           {formatUZS(u.totalSpent)}
                         </td>
                         <td className="py-3.5 px-5 text-right">
-                          <button
-                            onClick={() => openEditUser(u)}
-                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 text-xs font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Berish</span>
-                          </button>
+                          <div className="inline-flex items-center gap-2 justify-end">
+                            <button
+                              onClick={() => openEditUser(u)}
+                              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 text-xs font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Berish</span>
+                            </button>
+                            {u.uid !== user.uid && (
+                              <button
+                                onClick={() => setDeletingUser(u)}
+                                disabled={busyId === u.uid}
+                                className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-xs font-semibold text-rose-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Foydalanuvchini o'chirish"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>O'chirish</span>
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1128,6 +1175,63 @@ export function AdminPanelView() {
               Saqlash
             </button>
           </form>
+        </div>
+      )}
+
+      {/* DELETE USER CONFIRMATION MODAL */}
+      {deletingUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDeletingUser(null)}
+        >
+          <div
+            className="glass-panel w-full max-w-md rounded-2xl p-6 space-y-5 relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setDeletingUser(null)}
+              className="absolute top-4 right-4 p-2 rounded-lg text-white/60 hover:text-white cursor-pointer"
+              aria-label="Yopish"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-2 pr-6">
+              <h2 className="text-xl font-bold text-white">Foydalanuvchini o'chirish</h2>
+              <p className="text-sm text-white/70 leading-relaxed">
+                <span className="font-semibold text-white">{deletingUser.nickname}</span> (
+                <span className="text-white/85">{deletingUser.email || '—'}</span>) profilini
+                Firestore bazasidan (`profiles`, `user_private`) o'chirmoqchimisiz?
+              </p>
+              <p className="text-xs text-amber-200/85 bg-amber-500/10 border border-amber-400/25 rounded-xl p-3">
+                Eslatma: Uning Google/Gmail loginini Firebase Authentication'dan butunlay
+                o'chirish uchun Firebase Console → Authentication → Users bo'limidan ham
+                o'chiring.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeletingUser(null)}
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-semibold text-white cursor-pointer"
+              >
+                Bekor qilish
+              </button>
+              <button
+                type="button"
+                disabled={busyId === deletingUser.uid}
+                onClick={() => void handleConfirmDeleteUser()}
+                className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-[#12080a] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{busyId === deletingUser.uid ? 'O\'chirilmoqda...' : 'Ha, o\'chirish'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

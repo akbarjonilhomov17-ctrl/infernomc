@@ -14,6 +14,10 @@ function mapFirebaseAuthError(err: unknown): string {
       ? String((err as { code?: string }).code)
       : '';
 
+  if (code) {
+    console.error('Firebase Auth error:', code, err);
+  }
+
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Google oynasi yopildi. Qaytadan urinib ko\'ring.';
   }
@@ -21,7 +25,17 @@ function mapFirebaseAuthError(err: unknown): string {
     return 'Brauzer Google oynasini blokladi. Pop-up ruxsatini yoqing yoki Gmail va parol bilan kiring.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'Ushbu domen Firebase ruxsatlar ro\'yxatida emas. Firebase Console > Authentication > Settings > Authorized domains bo\'limiga qo\'shing.';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    return `Ushbu domen (${host}) Firebase ruxsatlar ro'yxatida emas. Firebase Console > Authentication > Settings > Authorized domains bo'limiga qo'shing.`;
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'Bu Gmail boshqa usul bilan ro\'yxatdan o\'tgan. Gmail va parol orqali kirib ko\'ring.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'Brauzer cookie/storage funksiyasi o\'chirilgan. Uni yoqing yoki boshqa brauzerda urinib ko\'ring.';
+  }
+  if (code === 'auth/internal-error') {
+    return 'Google bilan kirishda ichki xatolik. Saytni alohida brauzer oynasida ochib qayta urinib ko\'ring.';
   }
   if (
     code === 'auth/invalid-credential' ||
@@ -40,7 +54,7 @@ function mapFirebaseAuthError(err: unknown): string {
     return 'Internet aloqasini tekshiring va qaytadan urinib ko\'ring.';
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Gmail va parol bilan kirish Firebase Console > Authentication > Sign-in method bo\'limida yoqilmagan. Hozircha Google akkaunt bilan kiring.';
+    return 'Ushbu kirish usuli Firebase Console > Authentication > Sign-in method bo\'limida yoqilmagan.';
   }
   if (code === 'auth/too-many-requests') {
     return 'Juda ko\'p urinish qilindi. Biroz kutib qaytadan urinib ko\'ring.';
@@ -49,7 +63,9 @@ function mapFirebaseAuthError(err: unknown): string {
   const msg = err instanceof Error ? err.message : '';
   // Never dump raw JSON Firestore diagnostics into the user-facing modal
   if (!msg || msg.trim().startsWith('{')) {
-    return 'Kirishda xatolik yuz berdi. Iltimos, sahifani yangilab qaytadan urinib ko\'ring.';
+    return code
+      ? `Kirishda xatolik (${code}). Iltimos, sahifani yangilab qaytadan urinib ko'ring.`
+      : 'Kirishda xatolik yuz berdi. Iltimos, sahifani yangilab qaytadan urinib ko\'ring.';
   }
   return msg;
 }

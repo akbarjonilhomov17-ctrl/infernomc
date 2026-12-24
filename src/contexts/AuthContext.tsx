@@ -225,17 +225,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Subscribe to auth state changes (auto-restores saved session)
+  // Subscribe to auth state changes (auto-restores valid session and clears deleted accounts)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
       if (currentUser) {
         try {
-          await ensureProfile(currentUser);
+          await currentUser.reload();
+        } catch (reloadErr) {
+          const code =
+            typeof reloadErr === 'object' && reloadErr !== null && 'code' in reloadErr
+              ? String((reloadErr as { code?: string }).code)
+              : '';
+          if (
+            code === 'auth/user-not-found' ||
+            code === 'auth/user-disabled' ||
+            code === 'auth/user-token-expired' ||
+            code === 'auth/invalid-user-token'
+          ) {
+            await signOut(auth).catch(() => {});
+            setUser(null);
+            setProfile(null);
+            setAuthReady(true);
+            return;
+          }
+        }
+        const freshUser = auth.currentUser ?? currentUser;
+        setUser(freshUser);
+        try {
+          await ensureProfile(freshUser);
         } catch (err) {
           console.error('ensureProfile failed:', err);
         }
       } else {
+        setUser(null);
         setProfile(null);
       }
       setAuthReady(true);
@@ -261,6 +283,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               // ignore
             }
           }
+        } else {
+          setProfile(null);
         }
       },
       (err) => {
@@ -271,9 +295,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [authReady, user?.uid]);
 
   const signInWithGoogle = useCallback(async () => {
-    await setPersistence(auth, browserLocalPersistence);
+    // Call signInWithPopup immediately without a preceding await so browsers
+    // preserve the click user-activation gesture and do not block the popup.
     const cred = await signInWithPopup(auth, googleProvider);
-    await ensureProfile(cred.user);
+    try {
+      await ensureProfile(cred.user);
+    } catch (err) {
+      console.error('Google login succeeded, profile sync warning:', err);
+    }
   }, [ensureProfile]);
 
   const signInWithEmail = useCallback(

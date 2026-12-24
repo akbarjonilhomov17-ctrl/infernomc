@@ -12,10 +12,21 @@ import {
   Minus,
   Plus,
   Trash2,
+  Lock,
+  Eye,
+  EyeOff,
+  Mail,
 } from 'lucide-react';
+import {
+  EmailAuthProvider,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
+  updatePassword,
+} from 'firebase/auth';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   AVATAR_PRESETS,
   BG_PRESETS,
@@ -59,6 +70,15 @@ export function ProfileView({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+
+  // Password change state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     if (profile?.nickname) setNickname(profile.nickname);
@@ -190,6 +210,103 @@ export function ProfileView({
         type: 'err',
         text: err instanceof Error ? err.message : 'Orqa fonni saqlab bo\'lmadi.',
       });
+    }
+  };
+
+  const hasPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwFeedback(null);
+
+    if (!user.email) {
+      setPwFeedback({ type: 'err', text: 'Akkauntingizda Gmail manzili topilmadi.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwFeedback({ type: 'err', text: 'Yangi parol kamida 6 ta belgidan iborat bo\'lishi kerak.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwFeedback({ type: 'err', text: 'Yangi parollar bir-biriga mos kelmadi.' });
+      return;
+    }
+    if (hasPasswordProvider && !currentPassword) {
+      setPwFeedback({ type: 'err', text: 'Hozirgi parolingizni kiriting.' });
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      if (hasPasswordProvider) {
+        const cred = EmailAuthProvider.credential(user.email, currentPassword);
+        await reauthenticateWithCredential(user, cred);
+        await updatePassword(user, newPassword);
+        setPwFeedback({ type: 'ok', text: 'Parolingiz muvaffaqiyatli almashtirildi!' });
+      } else {
+        const cred = EmailAuthProvider.credential(user.email, newPassword);
+        await linkWithCredential(user, cred);
+        setPwFeedback({
+          type: 'ok',
+          text: 'Parol o\'rnatildi! Endi Google bilan ham, Gmail + parol bilan ham kirishingiz mumkin.',
+        });
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        setPwFeedback({ type: 'err', text: 'Hozirgi parol noto\'g\'ri.' });
+      } else if (code === 'auth/requires-recent-login') {
+        setPwFeedback({
+          type: 'err',
+          text: 'Xavfsizlik uchun hisobdan chiqib qayta kiring, so\'ng parolni almashtiring.',
+        });
+      } else if (code === 'auth/weak-password') {
+        setPwFeedback({ type: 'err', text: 'Parol juda oddiy. Kamida 6 ta belgi ishlating.' });
+      } else if (code === 'auth/operation-not-allowed') {
+        setPwFeedback({
+          type: 'err',
+          text: 'Email/Password kirish usuli Firebase Console > Authentication > Sign-in method bo\'limida yoqilmagan.',
+        });
+      } else if (code === 'auth/provider-already-linked') {
+        setPwFeedback({ type: 'err', text: 'Bu akkauntda parol allaqachon mavjud. Sahifani yangilang.' });
+      } else {
+        setPwFeedback({
+          type: 'err',
+          text: code ? `Xatolik yuz berdi (${code}).` : 'Parolni almashtirib bo\'lmadi.',
+        });
+      }
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleSendResetLink = async () => {
+    if (!user.email) return;
+    setPwFeedback(null);
+    setSendingReset(true);
+    try {
+      await sendPasswordResetEmail(auth, user.email);
+      setPwFeedback({
+        type: 'ok',
+        text: `Parolni tiklash havolasi ${user.email} manziliga yuborildi (Spam papkasini ham tekshiring).`,
+      });
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      setPwFeedback({
+        type: 'err',
+        text: code ? `Havola yuborib bo'lmadi (${code}).` : 'Havola yuborib bo\'lmadi.',
+      });
+    } finally {
+      setSendingReset(false);
     }
   };
 
@@ -536,6 +653,119 @@ export function ProfileView({
           </div>
         </section>
       </div>
+
+      {/* Password Management Section */}
+      <section className="glass-panel rounded-2xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Lock className="w-5 h-5 text-amber-300 shrink-0" />
+            <div>
+              <h2 className="text-xl font-bold text-white">
+                {hasPasswordProvider ? 'Parolni almashtirish' : 'Parol o\'rnatish'}
+              </h2>
+              <p className="text-xs text-white/60">
+                {hasPasswordProvider
+                  ? 'Hozirgi parolni tasdiqlab, yangi parol belgilashingiz mumkin.'
+                  : 'Google akkauntingizga parol qo\'shsangiz, Gmail va parol orqali ham kira olasiz.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={sendingReset}
+            onClick={() => void handleSendResetLink()}
+            className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/14 text-xs font-semibold text-white inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer disabled:opacity-60"
+          >
+            <Mail className="w-3.5 h-3.5 text-amber-300" />
+            <span>{sendingReset ? 'Yuborilmoqda...' : 'Gmailga tiklash havolasi'}</span>
+          </button>
+        </div>
+
+        {pwFeedback && (
+          <div
+            className={`p-3.5 rounded-xl text-xs sm:text-sm border ${
+              pwFeedback.type === 'ok'
+                ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+                : 'bg-rose-500/15 border-rose-400/35 text-rose-100'
+            }`}
+          >
+            {pwFeedback.text}
+          </div>
+        )}
+
+        <form onSubmit={handlePasswordSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          {hasPasswordProvider && (
+            <label className="block">
+              <span className="block text-xs text-white/70 mb-1.5">Hozirgi parol</span>
+              <input
+                type={showPasswords ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Hozirgi parol"
+                className="glass-input w-full rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/35"
+              />
+            </label>
+          )}
+
+          <label className="block">
+            <span className="block text-xs text-white/70 mb-1.5">Yangi parol</span>
+            <input
+              type={showPasswords ? 'text' : 'password'}
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Kamida 6 ta belgi"
+              className="glass-input w-full rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/35"
+            />
+          </label>
+
+          <label className="block">
+            <span className="block text-xs text-white/70 mb-1.5">Yangi parolni tasdiqlang</span>
+            <div className="relative">
+              <input
+                type={showPasswords ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Qaytadan kiriting"
+                className="glass-input w-full rounded-xl pl-4 pr-11 py-2.5 text-sm text-white placeholder:text-white/35"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasswords((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-white/45 hover:text-white cursor-pointer"
+                aria-label={showPasswords ? 'Parolni yashirish' : 'Parolni ko\'rsatish'}
+              >
+                {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </label>
+
+          <div className={hasPasswordProvider ? 'md:col-span-3' : 'md:col-span-1'}>
+            <button
+              type="submit"
+              disabled={savingPassword}
+              className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>
+                {savingPassword
+                  ? 'Saqlanmoqda...'
+                  : hasPasswordProvider
+                  ? 'Parolni almashtirish'
+                  : 'Parolni o\'rnatish'}
+              </span>
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* User Orders History */}
       <section className="glass-panel rounded-2xl overflow-hidden">
