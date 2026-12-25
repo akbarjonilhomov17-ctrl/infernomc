@@ -77,7 +77,7 @@ export function StoreView({ onAddToCart, onQuickBuy, cartCount, onOpenCart }: St
               <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-white/80">
                 <span>
                   {item.category === 'rank'
-                    ? 'Rank'
+                    ? 'Rank · 30 kunlik'
                     : item.category === 'key'
                     ? 'Sandiq kaliti'
                     : 'Valyuta to\'plami'}

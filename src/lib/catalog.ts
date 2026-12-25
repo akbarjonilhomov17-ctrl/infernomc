@@ -37,14 +37,14 @@ export const DEFAULT_SERVER_SETTINGS: ServerSettings = {
 export const STORE_CATALOG: CatalogItem[] = [
   {
     id: 'rank_ace',
-    name: 'ACE Rank (Plus)',
-    subtitle: 'Plus status · Doimiy',
+    name: 'ACE Rank (Plus) · 30 kunlik',
+    subtitle: 'Plus status · 30 kunlik',
     category: 'rank',
     price: 30000,
     perks: [
       '50 ta /home',
-      '50 ta auksion slotlar',
-      '50 ta order slotlar',
+      '30 ta auksion slotlar',
+      '30 ta order slotlar',
       '5 000 SHARD bonus',
       'ACE prefix',
     ],
@@ -57,14 +57,14 @@ export const STORE_CATALOG: CatalogItem[] = [
   },
   {
     id: 'rank_ace_plus',
-    name: 'ACE+ Rank (Plus pro)',
-    subtitle: 'Plus pro status · Doimiy',
+    name: 'ACE+ Rank (Plus pro) · 30 kunlik',
+    subtitle: 'Plus pro status · 30 kunlik',
     category: 'rank',
     price: 50000,
     perks: [
       '90 ta /home',
-      '90 ta auksion slotlar',
-      '90 ta order slotlar',
+      '45 ta auksion slotlar',
+      '45 ta order slotlar',
       '10 000 SHARD bonus',
       '/fly (spawnda)',
       'ACE+ prefix',
