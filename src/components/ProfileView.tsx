@@ -163,9 +163,6 @@ export function ProfileView({
         }
         setAdminCodeBackend('api');
         if (data.mode) setAdminCodeMode(data.mode);
-        if (data.unlocked === false && adminUnlockToken && !isLocalToken) {
-          setAdminUnlockToken(null);
-        }
       } catch {
         await syncFirestoreStatus();
       }

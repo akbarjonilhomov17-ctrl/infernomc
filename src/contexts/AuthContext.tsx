@@ -144,9 +144,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const ensureInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const pendingNicknameRef = useRef<string | null>(null);
 
-  const setAdminUnlockToken = useCallback((token: string | null) => {
-    setAdminUnlockTokenState(token);
+  const adminUnlockStorageKey = (uid: string) => `inferno_admin_unlock_v1:${uid}`;
+
+  const readStoredAdminUnlock = useCallback((uid: string, email?: string | null): string | null => {
+    if (!uid || !email || !isAdminEmail(email)) return null;
+    try {
+      const raw = window.localStorage.getItem(adminUnlockStorageKey(uid));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { uid?: string; email?: string; token?: string };
+      if (
+        parsed.uid === uid &&
+        typeof parsed.email === 'string' &&
+        parsed.email.toLowerCase() === email.trim().toLowerCase() &&
+        typeof parsed.token === 'string' &&
+        parsed.token.length > 0
+      ) {
+        return parsed.token;
+      }
+      window.localStorage.removeItem(adminUnlockStorageKey(uid));
+    } catch {
+      // ignore storage errors (Safari Private / restricted iframe)
+    }
+    return null;
   }, []);
+
+  const setAdminUnlockToken = useCallback(
+    (token: string | null) => {
+      setAdminUnlockTokenState(token);
+      const current = auth.currentUser;
+      if (!current?.uid) return;
+      try {
+        const key = adminUnlockStorageKey(current.uid);
+        if (token && current.email && isAdminEmail(current.email)) {
+          window.localStorage.setItem(
+            key,
+            JSON.stringify({
+              uid: current.uid,
+              email: current.email.trim().toLowerCase(),
+              token,
+              unlockedAt: Date.now(),
+            })
+          );
+        } else {
+          window.localStorage.removeItem(key);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+    []
+  );
 
   // authRevision ensures emailVerified changes after reload() recompute isAdmin immediately
   const isAdminEligible = Boolean(user && isAdminEmail(user.email));
@@ -320,6 +367,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         const freshUser = auth.currentUser ?? currentUser;
         setUser(freshUser);
+        setAdminUnlockTokenState(readStoredAdminUnlock(freshUser.uid, freshUser.email));
         try {
           await ensureProfile(freshUser);
         } catch (err) {
@@ -328,11 +376,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         setUser(null);
         setProfile(null);
+        setAdminUnlockTokenState(null);
       }
       setAuthReady(true);
     });
     return unsub;
-  }, [ensureProfile]);
+  }, [ensureProfile, readStoredAdminUnlock]);
 
   // Real-time profile sync for logged-in user (reflects admin deliveries immediately!)
   useEffect(() => {
@@ -534,6 +583,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      try {
+        window.localStorage.removeItem(adminUnlockStorageKey(uid));
+      } catch {
+        // ignore
+      }
+    }
     await signOut(auth);
     setProfile(null);
     setAdminUnlockTokenState(null);
