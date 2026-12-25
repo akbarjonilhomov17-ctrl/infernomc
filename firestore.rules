@@ -22,7 +22,7 @@ service cloud.firestore {
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
-    // Strictly restricted to the exact two verified admin Gmail accounts requested by the owner.
+    // Strictly restricted to the exact three verified admin Gmail accounts requested by the owner.
     function isAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
@@ -32,6 +32,19 @@ service cloud.firestore {
           'jasurbekyusupov2012@gmail.com',
           'rustamovna198214@gmail.com'
         ];
+    }
+    function canUseReservedAdminUsername(nick) {
+      return !(nick.lower() in ['inferno_live', 'inferno_dev', 'inferno_admin'])
+        || isAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email is string
+          && request.auth.token.email.lower() in [
+            'akbarjonilhomov17@gmail.com',
+            'jasurbekyusupov2012@gmail.com',
+            'rustamovna198214@gmail.com'
+          ]
+        );
     }
 
     // Validation blueprint: Profile (no PII)
@@ -156,6 +169,7 @@ service cloud.firestore {
         && isValidId(uid)
         && isOwner(uid)
         && isValidProfile(incoming(), uid)
+        && canUseReservedAdminUsername(incoming().nickname)
         && incoming().rank == 'PLAYER'
         && incoming().shards == 0
         && incoming().keysGold == 0
@@ -170,6 +184,7 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidId(uid)
         && isValidProfile(incoming(), uid)
+        && canUseReservedAdminUsername(incoming().nickname)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -283,7 +298,7 @@ service cloud.firestore {
       allow delete: if isValidId(category) && isAdmin();
     }
 
-    // Support messages / complaints sent to the two admin Gmail accounts
+    // Support messages / complaints sent to the three admin Gmail accounts
     match /support_messages/{msgId} {
       allow get: if isValidId(msgId) && isAdmin();
       allow list: if isAdmin();

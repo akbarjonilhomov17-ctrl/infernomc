@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
+  browserSessionPersistence,
   getAuth,
+  inMemoryPersistence,
   setPersistence,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
@@ -11,10 +13,13 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
-// Persist user sessions automatically across browser reloads/reopens
-setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.warn('Auth persistence init warning:', err);
-});
+// Cross-browser persistence fallback chain (Chrome, Safari Private, Firefox ETP, mobile WebView)
+setPersistence(auth, browserLocalPersistence)
+  .catch(() => setPersistence(auth, browserSessionPersistence))
+  .catch(() => setPersistence(auth, inMemoryPersistence))
+  .catch((err) => {
+    console.warn('Auth persistence init warning:', err);
+  });
 
 export enum OperationType {
   CREATE = 'create',

@@ -4,6 +4,7 @@ import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../contexts/AuthContext';
 import { auth } from '../lib/firebase';
 import { ASSETS } from '../lib/catalog';
+import { isAdminEmail, isReservedAdminUsername } from '../types';
 
 interface AuthModalProps {
   open: boolean;
@@ -96,7 +97,9 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
     setBusy(true);
     try {
       await sendPasswordResetEmail(auth, trimmedEmail);
-      setInfo(`Parolni tiklash havolasi ${trimmedEmail} manziliga yuborildi (Spam papkasini ham tekshiring).`);
+      setInfo(
+        `Parolni tiklash havolasi ${trimmedEmail} manziliga yuborildi (Spam papkasini ham tekshiring).`
+      );
     } catch (err) {
       setError(mapFirebaseAuthError(err));
     } finally {
@@ -118,7 +121,11 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
       return;
     }
     if (mode === 'register' && nickname.trim().length < 2) {
-      setError('Minecraft nick kamida 2 ta belgidan iborat bo\'lsin.');
+      setError('Username (Minecraft nick) kamida 2 ta belgidan iborat bo\'lsin.');
+      return;
+    }
+    if (mode === 'register' && isReservedAdminUsername(nickname) && !isAdminEmail(trimmedEmail)) {
+      setError('Bu username faqat rasmiy adminlar uchun band qilingan.');
       return;
     }
 
@@ -205,7 +212,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
           {mode === 'register' && (
             <label className="block">
-              <span className="block text-xs text-white/70 mb-1.5">Minecraft Nick</span>
+              <span className="block text-xs text-white/70 mb-1.5">Username (Minecraft Nick)</span>
               <div className="relative">
                 <UserIcon className="w-4 h-4 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input

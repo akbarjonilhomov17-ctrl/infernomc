@@ -64,7 +64,16 @@ function buildMcCommands(order: StoreOrder): string[] {
 }
 
 export function AdminPanelView() {
-  const { user, isAdmin, settings } = useAuth();
+  const {
+    user,
+    isAdmin,
+    adminUnlocked,
+    verifyAdminWithGoogle,
+    resendVerificationEmail,
+    reloadAuthUser,
+    settings,
+  } = useAuth();
+  const [verifyingDb, setVerifyingDb] = useState(false);
   const [tab, setTab] = useState<AdminTab>('orders');
   const [orderFilter, setOrderFilter] = useState<'pending' | 'approved' | 'rejected_all' | 'all'>('pending');
   const [orders, setOrders] = useState<StoreOrder[]>([]);
@@ -95,6 +104,8 @@ export function AdminPanelView() {
 
   // Delete user confirmation modal
   const [deletingUser, setDeletingUser] = useState<(PlayerProfile & { email?: string }) | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
 
   // Settings form
   const [formSettings, setFormSettings] = useState<ServerSettings>(settings);
@@ -110,7 +121,10 @@ export function AdminPanelView() {
 
   // Real-time orders listener for admins only
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      setOrdersLoading(false);
+      return;
+    }
     setOrdersLoading(true);
     const q = query(collection(db, 'orders'), limit(100));
     const unsub = onSnapshot(
@@ -205,15 +219,147 @@ export function AdminPanelView() {
     return unsub;
   }, [isAdmin, tab]);
 
-  if (!isAdmin || !user) {
+  if (!adminUnlocked || !user) {
     return (
       <div className="max-w-xl mx-auto px-4 py-20">
         <div className="glass-panel rounded-2xl p-8 text-center space-y-3">
           <ShieldAlert className="w-10 h-10 text-rose-300 mx-auto" />
           <h1 className="text-2xl font-bold text-white">Ruxsat yo'q</h1>
           <p className="text-sm text-white/65">
-            Admin panel faqat belgilangan ikkita admin Gmail akkauntlari uchun ochiq.
+            Admin panel faqat belgilangan uchta admin akkaunti uchun maxfiy kod orqali ochiladi.
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 space-y-4">
+        <div className="glass-panel rounded-2xl p-7 border border-amber-400/35 space-y-5">
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-bold text-white">Bir martalik tasdiq</h1>
+            <p className="text-sm text-white/75 leading-relaxed">
+              Maxfiy kod qabul qilindi. Baza himoyasi uchun{' '}
+              <span className="font-mono text-amber-200">{user.email}</span> egasi ekanligingizni
+              Google orqali bir marta tasdiqlang — email xat kutish shart emas.
+            </p>
+          </div>
+          {notice && (
+            <div
+              className={`p-3 rounded-xl text-xs border ${
+                notice.type === 'ok'
+                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+                  : 'bg-rose-500/15 border-rose-400/35 text-rose-100'
+              }`}
+            >
+              {notice.text}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={verifyingDb}
+              onClick={async () => {
+                setVerifyingDb(true);
+                setNotice(null);
+                try {
+                  const ok = await verifyAdminWithGoogle();
+                  setNotice(
+                    ok
+                      ? { type: 'ok', text: 'Tasdiqlandi! Admin panel ochilmoqda...' }
+                      : {
+                          type: 'err',
+                          text: `Iltimos, aynan ${user.email} Google akkauntini tanlang.`,
+                        }
+                  );
+                } catch (err) {
+                  const code =
+                    typeof err === 'object' && err !== null && 'code' in err
+                      ? String((err as { code?: string }).code)
+                      : '';
+                  setNotice({
+                    type: 'err',
+                    text:
+                      code === 'auth/popup-closed-by-user' ||
+                      code === 'auth/cancelled-popup-request'
+                        ? 'Google oynasi yopildi. Qayta urinib ko\'ring.'
+                        : code === 'auth/popup-blocked'
+                        ? 'Brauzer oynani blokladi. Chrome/Safari sozlamalaridan pop-up ruxsatini yoqing va qayta bosing.'
+                        : code === 'auth/operation-not-supported-in-this-environment'
+                        ? 'Bu ichki brauzer (Telegram/Instagram) Google oynasini qo\'llab-quvvatlamaydi. Saytni Chrome yoki Safari da oching.'
+                        : code === 'auth/network-request-failed'
+                        ? 'Internet aloqasi uzildi. Qayta urinib ko\'ring.'
+                        : code === 'auth/account-exists-with-different-credential' ||
+                          code === 'auth/credential-already-in-use'
+                        ? 'Bu Google akkaunt boshqa profilga ulangan.'
+                        : code
+                        ? `Google tasdiqlash xatosi (${code}).`
+                        : 'Google tasdiqlash amalga oshmadi.',
+                  });
+                } finally {
+                  setVerifyingDb(false);
+                }
+              }}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold cursor-pointer disabled:opacity-60 transition-colors"
+            >
+              {verifyingDb ? 'Tasdiqlanmoqda...' : 'Google bilan 1 klikda ochish'}
+            </button>
+            <button
+              type="button"
+              disabled={verifyingDb}
+              onClick={async () => {
+                setVerifyingDb(true);
+                setNotice(null);
+                try {
+                  await resendVerificationEmail();
+                  setNotice({
+                    type: 'ok',
+                    text: `Tasdiqlash xati ${user.email} manziliga yuborildi (Spam papkasini ham tekshiring).`,
+                  });
+                } catch (err) {
+                  const code =
+                    typeof err === 'object' && err !== null && 'code' in err
+                      ? String((err as { code?: string }).code)
+                      : '';
+                  setNotice({
+                    type: 'err',
+                    text:
+                      code === 'auth/too-many-requests'
+                        ? 'Juda ko\'p marta yuborildi. Biroz kutib qayta urinib ko\'ring.'
+                        : 'Xat yuborib bo\'lmadi.',
+                  });
+                } finally {
+                  setVerifyingDb(false);
+                }
+              }}
+              className="px-4 py-2.5 rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 text-xs font-medium text-white/80 cursor-pointer disabled:opacity-60"
+            >
+              Email orqali
+            </button>
+            <button
+              type="button"
+              disabled={verifyingDb}
+              onClick={async () => {
+                setVerifyingDb(true);
+                setNotice(null);
+                try {
+                  const ok = await reloadAuthUser();
+                  if (!ok) {
+                    setNotice({
+                      type: 'err',
+                      text: 'Hali tasdiqlanmagan.',
+                    });
+                  }
+                } finally {
+                  setVerifyingDb(false);
+                }
+              }}
+              className="px-3.5 py-2.5 rounded-xl bg-transparent hover:bg-white/8 text-xs font-medium text-white/60 hover:text-white cursor-pointer disabled:opacity-60"
+            >
+              Yangilash
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -413,6 +559,47 @@ export function AdminPanelView() {
       });
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleClearAllUsers = async () => {
+    const targets = users.filter(
+      (u) =>
+        u.uid !== user.uid &&
+        !(u.email && (ADMIN_EMAILS as readonly string[]).includes(u.email.toLowerCase()))
+    );
+    if (targets.length === 0) {
+      setNotice({ type: 'ok', text: 'Tozalash uchun oddiy foydalanuvchilar topilmadi.' });
+      setConfirmClearAll(false);
+      return;
+    }
+    setClearingAll(true);
+    setNotice(null);
+    try {
+      const chunkSize = 120;
+      for (let i = 0; i < targets.length; i += chunkSize) {
+        const chunk = targets.slice(i, i + chunkSize);
+        const batch = writeBatch(db);
+        for (const t of chunk) {
+          batch.delete(doc(db, 'profiles', t.uid));
+          batch.delete(doc(db, 'user_private', t.uid));
+          batch.delete(doc(db, 'user_backgrounds', t.uid));
+        }
+        await batch.commit();
+      }
+      setNotice({
+        type: 'ok',
+        text: `${targets.length} ta oddiy foydalanuvchi bazadan tozalandi! Loginlarini ham butunlay o'chirish uchun Firebase Console → Authentication → Users bo'limidan o'chiring.`,
+      });
+      setConfirmClearAll(false);
+      await loadUsers();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Foydalanuvchilarni tozalab bo\'lmadi.',
+      });
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -701,9 +888,26 @@ export function AdminPanelView() {
                 className="glass-input w-full rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-white/40"
               />
             </div>
-            <p className="text-xs text-white/55 font-mono tabular-nums">
-              Jami foydalanuvchilar: {users.length}
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs text-white/55 font-mono tabular-nums">
+                Jami foydalanuvchilar: {users.length}
+              </p>
+              {users.some(
+                (u) =>
+                  u.uid !== user.uid &&
+                  !(u.email && (ADMIN_EMAILS as readonly string[]).includes(u.email.toLowerCase()))
+              ) && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  disabled={clearingAll}
+                  className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-semibold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Barcha oddiy userlarni tozalash</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="glass-panel rounded-2xl overflow-hidden">
@@ -1243,6 +1447,73 @@ export function AdminPanelView() {
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{busyId === deletingUser.uid ? 'O\'chirilmoqda...' : 'Ha, o\'chirish'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* CLEAR ALL NON-ADMIN USERS CONFIRMATION MODAL */}
+      {confirmClearAll && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setConfirmClearAll(false)}
+        >
+          <div
+            className="glass-panel w-full max-w-md rounded-2xl p-6 space-y-5 relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll(false)}
+              className="absolute top-4 right-4 p-2 rounded-lg text-white/60 hover:text-white cursor-pointer"
+              aria-label="Yopish"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-2 pr-6">
+              <h2 className="text-xl font-bold text-white">Barcha oddiy userlarni tozalash</h2>
+              <p className="text-sm text-white/70 leading-relaxed">
+                Adminlardan tashqari barcha{' '}
+                <span className="font-mono font-bold text-white">
+                  {
+                    users.filter(
+                      (u) =>
+                        u.uid !== user.uid &&
+                        !(
+                          u.email &&
+                          (ADMIN_EMAILS as readonly string[]).includes(u.email.toLowerCase())
+                        )
+                    ).length
+                  }
+                </span>{' '}
+                ta foydalanuvchi profili bazadan butunlay o'chiriladi.
+              </p>
+              <p className="text-xs text-amber-200/85 bg-amber-500/10 border border-amber-400/25 rounded-xl p-3">
+                3 ta rasmiy admin akkaunti saqlanib qoladi. Firebase Authentication dagi eski
+                loginlarni tozalash uchun Firebase Console → Authentication → Users dan ham
+                o'chiring.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-semibold text-white cursor-pointer"
+              >
+                Bekor qilish
+              </button>
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={() => void handleClearAllUsers()}
+                className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-[#12080a] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{clearingAll ? 'Tozalanmoqda...' : 'Ha, hammasini tozalash'}</span>
               </button>
             </div>
           </div>

@@ -20,7 +20,7 @@ export function Header({
   onOpenCart,
   pendingAdminCount,
 }: HeaderProps) {
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, adminUnlocked } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems: { id: AppPage; label: string }[] = [
@@ -28,8 +28,8 @@ export function Header({
     { id: 'store', label: 'Do\'kon' },
     { id: 'leaderboard', label: 'Liderlar' },
     ...(user ? [{ id: 'profile' as AppPage, label: 'Kabinet' }] : []),
-    // STRICTLY hidden from everyone except the exact two verified admin Gmail accounts
-    ...(isAdmin
+    // STRICTLY hidden from everyone except the three admin Gmail accounts after secret code unlock
+    ...(adminUnlocked
       ? [
           {
             id: 'admin' as AppPage,

@@ -1,7 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  inMemoryPersistence,
+  linkWithPopup,
   onAuthStateChanged,
   sendEmailVerification,
   setPersistence,
@@ -29,7 +33,9 @@ import { DEFAULT_SERVER_SETTINGS } from '../lib/catalog';
 import { sanitizeNickname } from '../lib/imageUtils';
 import {
   BgPreset,
+  isAdminEmail,
   isAuthorizedAdmin,
+  isReservedAdminUsername,
   PlayerProfile,
   ServerSettings,
 } from '../types';
@@ -42,11 +48,16 @@ interface AuthContextValue {
   settings: ServerSettings;
   authReady: boolean;
   isAdmin: boolean;
+  isAdminEligible: boolean;
+  adminUnlocked: boolean;
+  adminUnlockToken: string | null;
+  setAdminUnlockToken: (token: string | null) => void;
   activeBgPreset: BgPreset;
   setActiveBgPreset: (preset: BgPreset) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, nickname: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
+  verifyAdminWithGoogle: () => Promise<boolean>;
   reloadAuthUser: () => Promise<boolean>;
   logout: () => Promise<void>;
   updateUserProfile: (patch: {
@@ -122,11 +133,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [activeBgPreset, setActiveBgPresetState] = useState<BgPreset>(readStoredTheme);
   const [authReady, setAuthReady] = useState(false);
   const [authRevision, setAuthRevision] = useState(0);
+  const [adminUnlockToken, setAdminUnlockTokenState] = useState<string | null>(null);
   const ensureInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const pendingNicknameRef = useRef<string | null>(null);
 
+  const setAdminUnlockToken = useCallback((token: string | null) => {
+    setAdminUnlockTokenState(token);
+  }, []);
+
   // authRevision ensures emailVerified changes after reload() recompute isAdmin immediately
+  const isAdminEligible = Boolean(user && isAdminEmail(user.email));
   const isAdmin = Boolean(authRevision >= 0 && user && isAuthorizedAdmin(user.email, user.emailVerified));
+  const adminUnlocked = Boolean(isAdminEligible && adminUnlockToken);
 
   // Initial Firestore connectivity test + live server settings listener
   useEffect(() => {
@@ -306,34 +324,61 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [authReady, user?.uid]);
 
+  // Immediately promote profile.rank to 'ADMIN' once emailVerified flips true via reloadAuthUser()
+  useEffect(() => {
+    if (!authReady || !user?.uid || !isAdmin || !profile || profile.rank === 'ADMIN') return;
+    const profileRef = doc(db, 'profiles', user.uid);
+    updateDoc(profileRef, {
+      rank: 'ADMIN',
+      updatedAt: serverTimestamp(),
+    }).catch((err) => {
+      console.warn('Admin rank sync skipped:', err);
+    });
+  }, [authReady, user?.uid, isAdmin, profile]);
+
+  const ensureAuthPersistence = useCallback(async () => {
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+    } catch {
+      try {
+        await setPersistence(auth, browserSessionPersistence);
+      } catch {
+        try {
+          await setPersistence(auth, inMemoryPersistence);
+        } catch {
+          // continue with Firebase default persistence
+        }
+      }
+    }
+  }, []);
+
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
-      await setPersistence(auth, browserLocalPersistence);
+      await ensureAuthPersistence();
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       await ensureProfile(cred.user);
       setAuthRevision((v) => v + 1);
     },
-    [ensureProfile]
+    [ensureAuthPersistence, ensureProfile]
   );
 
   const registerWithEmail = useCallback(
     async (email: string, password: string, nickname: string) => {
-      await setPersistence(auth, browserLocalPersistence);
+      await ensureAuthPersistence();
+      const trimmedEmail = email.trim();
       const cleanNick = sanitizeNickname(nickname);
+      if (isReservedAdminUsername(cleanNick) && !isAdminEmail(trimmedEmail)) {
+        throw new Error('Bu username faqat rasmiy adminlar uchun band qilingan.');
+      }
       pendingNicknameRef.current = cleanNick.length >= 2 ? cleanNick : null;
       try {
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
         if (cleanNick.length >= 2) {
           try {
             await updateProfile(cred.user, { displayName: cleanNick });
           } catch {
             // non-fatal
           }
-        }
-        try {
-          await sendEmailVerification(cred.user);
-        } catch (verifyErr) {
-          console.warn('Email verification send skipped:', verifyErr);
         }
         await ensureProfile(cred.user, cleanNick);
         setAuthRevision((v) => v + 1);
@@ -342,13 +387,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
     },
-    [ensureProfile]
+    [ensureAuthPersistence, ensureProfile]
   );
 
   const resendVerificationEmail = useCallback(async () => {
     const current = auth.currentUser;
     if (!current) throw new Error('Tizimga kirmagansiz.');
+    await current.reload();
+    if (current.emailVerified) {
+      setUser(auth.currentUser);
+      setAuthRevision((v) => v + 1);
+      return;
+    }
     await sendEmailVerification(current);
+  }, []);
+
+  const verifyAdminWithGoogle = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('Tizimga kirmagansiz.');
+    if (!isAdminEmail(current.email)) {
+      throw new Error('Faqat rasmiy admin akkauntlari uchun.');
+    }
+    if (current.emailVerified) {
+      setUser(auth.currentUser);
+      setAuthRevision((v) => v + 1);
+      return true;
+    }
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({
+      login_hint: current.email || '',
+      prompt: 'select_account',
+    });
+    try {
+      await linkWithPopup(current, provider);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code !== 'auth/provider-already-linked') {
+        throw err;
+      }
+    }
+    await current.reload();
+    await current.getIdToken(true);
+    setUser(auth.currentUser);
+    setAuthRevision((v) => v + 1);
+    return Boolean(auth.currentUser?.emailVerified);
   }, []);
 
   const reloadAuthUser = useCallback(async () => {
@@ -364,6 +449,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     await signOut(auth);
     setProfile(null);
+    setAdminUnlockTokenState(null);
   }, []);
 
   const updateUserProfile = useCallback(
@@ -375,6 +461,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (patch.nickname !== undefined) {
         const nick = sanitizeNickname(patch.nickname);
         if (nick.length < 2) throw new Error('Nick kamida 2 ta belgidan iborat bo\'lishi kerak.');
+        if (isReservedAdminUsername(nick) && !isAdminEmail(user.email)) {
+          throw new Error('Bu username faqat rasmiy adminlar uchun band qilingan.');
+        }
         payload.nickname = nick;
       }
       if (patch.avatarUrl !== undefined) {
@@ -427,11 +516,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         settings,
         authReady,
         isAdmin,
+        isAdminEligible,
+        adminUnlocked,
+        adminUnlockToken,
+        setAdminUnlockToken,
         activeBgPreset,
         setActiveBgPreset,
         signInWithEmail,
         registerWithEmail,
         resendVerificationEmail,
+        verifyAdminWithGoogle,
         reloadAuthUser,
         logout,
         updateUserProfile,

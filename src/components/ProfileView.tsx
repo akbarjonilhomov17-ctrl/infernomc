@@ -35,7 +35,7 @@ import {
   formatUZS,
 } from '../lib/catalog';
 import { compressImageFile } from '../lib/imageUtils';
-import { BgPreset, CartItem, StoreOrder } from '../types';
+import { BgPreset, CartItem, isAdminEmail, StoreOrder } from '../types';
 
 interface ProfileViewProps {
   onOpenAuth: () => void;
@@ -44,6 +44,7 @@ interface ProfileViewProps {
   onRemoveCartItem: (id: string) => void;
   onOpenCheckout: () => void;
   onGoToStore: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export function ProfileView({
@@ -53,24 +54,34 @@ export function ProfileView({
   onRemoveCartItem,
   onOpenCheckout,
   onGoToStore,
+  onOpenAdmin,
 }: ProfileViewProps) {
   const {
     user,
     profile,
     authReady,
     isAdmin,
+    isAdminEligible,
+    adminUnlocked,
+    adminUnlockToken,
+    setAdminUnlockToken,
     activeBgPreset,
     setActiveBgPreset,
     updateUserProfile,
-    resendVerificationEmail,
-    reloadAuthUser,
     logout,
   } = useAuth();
 
   const [nickname, setNickname] = useState('');
   const [savingNick, setSavingNick] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [verifyingEmail, setVerifyingEmail] = useState(false);
+  const [adminCodeInput, setAdminCodeInput] = useState('');
+  const [showAdminCode, setShowAdminCode] = useState(false);
+  const [adminCodeMode, setAdminCodeMode] = useState<'env' | 'claimed' | 'setup_required' | null>(null);
+  const [adminCodeBusy, setAdminCodeBusy] = useState(false);
+  const [adminCodeFeedback, setAdminCodeFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
@@ -87,6 +98,53 @@ export function ProfileView({
   useEffect(() => {
     if (profile?.nickname) setNickname(profile.nickname);
   }, [profile?.nickname]);
+
+  // Check secret-code unlock mode strictly for the three authorized admin accounts
+  useEffect(() => {
+    if (!authReady || !user || !isAdminEligible) return;
+    let active = true;
+    const syncStatus = async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/admin/unlock-status', {
+          cache: 'no-store',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Cache-Control': 'no-cache',
+            ...(adminUnlockToken ? { 'X-Admin-Unlock-Token': adminUnlockToken } : {}),
+          },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          mode?: 'env' | 'claimed' | 'setup_required';
+          unlocked?: boolean;
+        };
+        if (!active) return;
+        if (data.mode) setAdminCodeMode(data.mode);
+        if (data.unlocked === false && adminUnlockToken) {
+          setAdminUnlockToken(null);
+        }
+      } catch {
+        // ignore network hiccup
+      }
+    };
+    void syncStatus();
+    const onFocus = () => {
+      void syncStatus();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncStatus();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [authReady, user, isAdminEligible, adminUnlockToken, setAdminUnlockToken]);
 
   // Live orders listener for the signed-in user
   useEffect(() => {
@@ -252,7 +310,7 @@ export function ProfileView({
         await linkWithCredential(user, cred);
         setPwFeedback({
           type: 'ok',
-          text: 'Parol o\'rnatildi! Endi Google bilan ham, Gmail + parol bilan ham kirishingiz mumkin.',
+          text: 'Parol o\'rnatildi! Endi Gmail va parol bilan tizimga kirishingiz mumkin.',
         });
       }
       setCurrentPassword('');
@@ -307,7 +365,12 @@ export function ProfileView({
           : '';
       setPwFeedback({
         type: 'err',
-        text: code ? `Havola yuborib bo'lmadi (${code}).` : 'Havola yuborib bo\'lmadi.',
+        text:
+          code === 'auth/too-many-requests'
+            ? 'Juda ko\'p marta yuborildi. Biroz kutib qayta urinib ko\'ring.'
+            : code
+            ? `Havola yuborib bo'lmadi (${code}).`
+            : 'Havola yuborib bo\'lmadi.',
       });
     } finally {
       setSendingReset(false);
@@ -346,57 +409,181 @@ export function ProfileView({
         </button>
       </div>
 
-      {!user.emailVerified && (
-        <div className="glass-panel rounded-2xl p-4 sm:p-5 border border-amber-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <p className="text-sm font-bold text-amber-200">Gmailingiz hali tasdiqlanmagan</p>
-            <p className="text-xs text-white/70">
-              {user.email} pochtasiga yuborilgan havolani bosing (Spam papkasini ham tekshiring). Admin huquqlari Gmail tasdiqlangach avtomatik ochiladi.
+      {isAdminEligible && !adminUnlocked && (
+        <div className="glass-panel rounded-2xl p-5 border border-amber-400/35 space-y-3.5">
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-amber-200 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>
+                {adminCodeMode === 'setup_required'
+                  ? 'Admin maxfiy kodini o\'rnatish'
+                  : 'Admin panelga kirish (Maxfiy kod)'}
+              </span>
+            </p>
+            <p className="text-xs text-white/70 leading-relaxed">
+              {adminCodeMode === 'setup_required'
+                ? 'Hali maxfiy kod o\'rnatilmagan. Kamida 6 ta belgili maxfiy kod belgilang (bu oyna faqat rasmiy admin akkauntlarda ko\'rinadi).'
+                : 'Bu oyna faqat rasmiy admin akkauntlariga ko\'rinadi. Admin panelni ochish uchun maxfiy kodni kiriting.'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={verifyingEmail}
-              onClick={async () => {
-                setVerifyingEmail(true);
-                setFeedback(null);
-                try {
-                  await resendVerificationEmail();
-                  setFeedback({ type: 'ok', text: `Tasdiqlash havolasi ${user.email} manziliga qayta yuborildi.` });
-                } catch (err) {
-                  setFeedback({
-                    type: 'err',
-                    text: err instanceof Error ? err.message : 'Havola yuborib bo\'lmadi.',
+
+          {adminCodeFeedback && (
+            <div
+              className={`p-3 rounded-xl text-xs border ${
+                adminCodeFeedback.type === 'ok'
+                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+                  : 'bg-rose-500/15 border-rose-400/35 text-rose-100'
+              }`}
+            >
+              {adminCodeFeedback.text}
+            </div>
+          )}
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const trimmed = adminCodeInput.trim();
+              if (!trimmed) {
+                setAdminCodeFeedback({ type: 'err', text: 'Maxfiy kodni kiriting.' });
+                return;
+              }
+              setAdminCodeBusy(true);
+              setAdminCodeFeedback(null);
+              try {
+                const idToken = await user.getIdToken();
+                const endpoint =
+                  adminCodeMode === 'setup_required'
+                    ? '/api/admin/setup-code'
+                    : '/api/admin/unlock';
+                let res = await fetch(endpoint, {
+                  method: 'POST',
+                  cache: 'no-store',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                  },
+                  body: JSON.stringify({ code: trimmed }),
+                });
+                let data = (await res.json().catch(() => ({}))) as {
+                  unlocked?: boolean;
+                  unlockToken?: string;
+                  mode?: 'env' | 'claimed';
+                  code?: string;
+                  error?: string;
+                };
+                if (
+                  endpoint === '/api/admin/setup-code' &&
+                  (res.status === 409 || data.code === 'already_configured')
+                ) {
+                  setAdminCodeMode(data.mode || 'env');
+                  res = await fetch('/api/admin/unlock', {
+                    method: 'POST',
+                    cache: 'no-store',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${idToken}`,
+                    },
+                    body: JSON.stringify({ code: trimmed }),
                   });
-                } finally {
-                  setVerifyingEmail(false);
+                  data = (await res.json().catch(() => ({}))) as {
+                    unlocked?: boolean;
+                    unlockToken?: string;
+                    mode?: 'env' | 'claimed';
+                    code?: string;
+                    error?: string;
+                  };
                 }
-              }}
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                if (!res.ok || !data.unlocked || !data.unlockToken) {
+                  if (data.code === 'setup_required') {
+                    setAdminCodeMode('setup_required');
+                  }
+                  setAdminCodeFeedback({
+                    type: 'err',
+                    text: data.error || 'Maxfiy kod noto\'g\'ri.',
+                  });
+                  return;
+                }
+                setAdminUnlockToken(data.unlockToken);
+                if (data.mode) setAdminCodeMode(data.mode);
+                setAdminCodeInput('');
+                setFeedback({ type: 'ok', text: 'Admin panel muvaffaqiyatli ochildi!' });
+                onOpenAdmin?.();
+              } catch {
+                setAdminCodeFeedback({
+                  type: 'err',
+                  text: 'Server bilan bog\'lanib bo\'lmadi.',
+                });
+              } finally {
+                setAdminCodeBusy(false);
+              }
+            }}
+            className="flex flex-col sm:flex-row sm:items-center gap-2.5"
+          >
+            <div className="relative flex-1 max-w-xs">
+              <input
+                type={showAdminCode ? 'text' : 'password'}
+                name="admin_secret_code"
+                value={adminCodeInput}
+                onChange={(e) => setAdminCodeInput(e.target.value)}
+                placeholder={
+                  adminCodeMode === 'setup_required'
+                    ? 'Yangi maxfiy kod (kamida 6 belgi)'
+                    : 'Maxfiy kodni kiriting'
+                }
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="go"
+                data-lpignore="true"
+                className="glass-input w-full rounded-xl pl-4 pr-10 py-2.5 text-base sm:text-sm font-mono text-white placeholder:text-white/35"
+              />
+              <button
+                type="button"
+                onClick={() => setShowAdminCode((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-white/45 hover:text-white cursor-pointer"
+                aria-label={showAdminCode ? 'Kodni yashirish' : 'Kodni ko\'rsatish'}
+              >
+                {showAdminCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <button
+              type="submit"
+              disabled={adminCodeBusy || !adminCodeInput.trim()}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold cursor-pointer disabled:opacity-55 transition-colors self-start sm:self-auto"
             >
-              Qayta yuborish
+              {adminCodeBusy
+                ? 'Tekshirilmoqda...'
+                : adminCodeMode === 'setup_required'
+                ? 'Kodni o\'rnatish'
+                : 'Tasdiqlash'}
             </button>
+          </form>
+        </div>
+      )}
+
+      {isAdminEligible && adminUnlocked && (
+        <div className="glass-panel rounded-2xl p-4 sm:p-5 border border-emerald-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm text-emerald-100">
+            <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
+            <span className="font-semibold">Admin panel ochiq</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold cursor-pointer"
+              >
+                Admin panelga o'tish
+              </button>
+            )}
             <button
               type="button"
-              disabled={verifyingEmail}
-              onClick={async () => {
-                setVerifyingEmail(true);
-                setFeedback(null);
-                try {
-                  const ok = await reloadAuthUser();
-                  setFeedback(
-                    ok
-                      ? { type: 'ok', text: 'Gmail muvaffaqiyatli tasdiqlandi!' }
-                      : { type: 'err', text: 'Hali tasdiqlanmagan. Pochtadagi havolani bosing va qayta urinib ko\'ring.' }
-                  );
-                } finally {
-                  setVerifyingEmail(false);
-                }
-              }}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold cursor-pointer disabled:opacity-60"
+              onClick={() => setAdminUnlockToken(null)}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/14 text-xs font-semibold text-white cursor-pointer"
             >
-              Tasdiqladim, yangilash
+              Qulflash
             </button>
           </div>
         </div>
@@ -732,7 +919,7 @@ export function ProfileView({
               <p className="text-xs text-white/60">
                 {hasPasswordProvider
                   ? 'Hozirgi parolni tasdiqlab, yangi parol belgilashingiz mumkin.'
-                  : 'Google akkauntingizga parol qo\'shsangiz, Gmail va parol orqali ham kira olasiz.'}
+                  : 'Akkauntingizga parol o\'rnating — Gmail va parol orqali kirish uchun.'}
               </p>
             </div>
           </div>
@@ -744,7 +931,7 @@ export function ProfileView({
             className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/14 text-xs font-semibold text-white inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer disabled:opacity-60"
           >
             <Mail className="w-3.5 h-3.5 text-amber-300" />
-            <span>{sendingReset ? 'Yuborilmoqda...' : 'Gmailga tiklash havolasi'}</span>
+            <span>{sendingReset ? 'Yuborilmoqda...' : 'Gmailga tiklash xati'}</span>
           </button>
         </div>
 

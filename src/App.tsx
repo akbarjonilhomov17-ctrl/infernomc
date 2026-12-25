@@ -32,7 +32,7 @@ function readStoredCart(): CartItem[] {
 }
 
 function AppContent() {
-  const { authReady, activeBgPreset, settings, isAdmin } = useAuth();
+  const { authReady, activeBgPreset, settings, isAdmin, adminUnlocked } = useAuth();
   const [showLoader, setShowLoader] = useState(true);
   const [page, setPage] = useState<AppPage>('home');
   const [authOpen, setAuthOpen] = useState(false);
@@ -98,7 +98,7 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (!isAdmin) {
+    if (!isAdmin || !adminUnlocked) {
       setPendingAdminCount(0);
       return;
     }
@@ -113,13 +113,13 @@ function AppContent() {
       (err) => console.warn('Pending count warning:', err)
     );
     return unsub;
-  }, [isAdmin]);
+  }, [isAdmin, adminUnlocked]);
 
   useEffect(() => {
-    if (page === 'admin' && !isAdmin && authReady) {
+    if (page === 'admin' && !adminUnlocked && authReady) {
       setPage('home');
     }
-  }, [page, isAdmin, authReady]);
+  }, [page, adminUnlocked, authReady]);
 
   const realStats = useMemo(() => {
     const totalUsers = profiles.length;
@@ -287,9 +287,13 @@ function AppContent() {
                 setPage('store');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onOpenAdmin={() => {
+                setPage('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             />
           )}
-          {page === 'admin' && isAdmin && <AdminPanelView />}
+          {page === 'admin' && adminUnlocked && <AdminPanelView />}
         </main>
 
         {/* Glassmorphic Footer with Telegram + Support button */}

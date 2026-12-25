@@ -34,9 +34,25 @@ export const ADMIN_EMAILS = [
   'rustamovna198214@gmail.com',
 ] as const;
 
+export const ADMIN_USERNAMES = [
+  'inferno_live',
+  'inferno_dev',
+  'inferno_admin',
+] as const;
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return (ADMIN_EMAILS as readonly string[]).includes(email.trim().toLowerCase());
+}
+
+export function isReservedAdminUsername(nickname?: string | null): boolean {
+  if (!nickname) return false;
+  return (ADMIN_USERNAMES as readonly string[]).includes(nickname.trim().toLowerCase());
+}
+
 export function isAuthorizedAdmin(email?: string | null, emailVerified?: boolean | null): boolean {
   if (!email || emailVerified !== true) return false;
-  return (ADMIN_EMAILS as readonly string[]).includes(email.trim().toLowerCase());
+  return isAdminEmail(email);
 }
 
 export interface PlayerProfile {
