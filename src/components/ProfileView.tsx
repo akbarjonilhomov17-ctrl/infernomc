@@ -24,7 +24,18 @@ import {
   sendPasswordResetEmail,
   updatePassword,
 } from 'firebase/auth';
-import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -35,6 +46,11 @@ import {
   formatUZS,
 } from '../lib/catalog';
 import { compressImageFile, isValidUsernameFormat } from '../lib/imageUtils';
+import {
+  AdminSecurityDoc,
+  hashAdminSecret,
+  verifyAdminSecret,
+} from '../lib/adminSecret';
 import { BgPreset, CartItem, PlayerProfile, StoreOrder } from '../types';
 
 interface ProfileViewProps {
@@ -77,6 +93,9 @@ export function ProfileView({
   const [adminCodeInput, setAdminCodeInput] = useState('');
   const [showAdminCode, setShowAdminCode] = useState(false);
   const [adminCodeMode, setAdminCodeMode] = useState<'env' | 'claimed' | 'setup_required' | null>(null);
+  const [adminCodeBackend, setAdminCodeBackend] = useState<'api' | 'firestore'>('api');
+  const [adminFailCount, setAdminFailCount] = useState(0);
+  const [adminLockUntil, setAdminLockUntil] = useState(0);
   const [adminCodeBusy, setAdminCodeBusy] = useState(false);
   const [adminCodeFeedback, setAdminCodeFeedback] = useState<{
     type: 'ok' | 'err';
@@ -105,29 +124,50 @@ export function ProfileView({
   useEffect(() => {
     if (!authReady || !user || !isAdminEligible) return;
     let active = true;
+    const syncFirestoreStatus = async () => {
+      try {
+        const snap = await getDoc(doc(db, 'settings', 'admin_security'));
+        if (!active) return;
+        setAdminCodeBackend('firestore');
+        setAdminCodeMode(snap.exists() ? 'claimed' : 'setup_required');
+      } catch {
+        // leave mode as-is on network error
+      }
+    };
     const syncStatus = async () => {
       try {
         const token = await user.getIdToken();
+        const isLocalToken = Boolean(adminUnlockToken?.startsWith('fs_unlocked:'));
         const res = await fetch('/api/admin/unlock-status', {
           cache: 'no-store',
           headers: {
             Authorization: `Bearer ${token}`,
             'Cache-Control': 'no-cache',
-            ...(adminUnlockToken ? { 'X-Admin-Unlock-Token': adminUnlockToken } : {}),
+            ...(adminUnlockToken && !isLocalToken
+              ? { 'X-Admin-Unlock-Token': adminUnlockToken }
+              : {}),
           },
         });
+        if (res.status === 404 || res.status === 405) {
+          await syncFirestoreStatus();
+          return;
+        }
         if (!res.ok) return;
-        const data = (await res.json()) as {
+        const data = (await res.json().catch(() => null)) as {
           mode?: 'env' | 'claimed' | 'setup_required';
           unlocked?: boolean;
-        };
-        if (!active) return;
+        } | null;
+        if (!active || !data) {
+          await syncFirestoreStatus();
+          return;
+        }
+        setAdminCodeBackend('api');
         if (data.mode) setAdminCodeMode(data.mode);
-        if (data.unlocked === false && adminUnlockToken) {
+        if (data.unlocked === false && adminUnlockToken && !isLocalToken) {
           setAdminUnlockToken(null);
         }
       } catch {
-        // ignore network hiccup
+        await syncFirestoreStatus();
       }
     };
     void syncStatus();
@@ -493,6 +533,73 @@ export function ProfileView({
               setAdminCodeBusy(true);
               setAdminCodeFeedback(null);
               try {
+                const unlockViaFirestore = async (codeToCheck: string) => {
+                  if (Date.now() < adminLockUntil) {
+                    setAdminCodeFeedback({
+                      type: 'err',
+                      text: 'Juda ko\'p noto\'g\'ri urinish. Biroz kutib qayta urinib ko\'ring.',
+                    });
+                    return;
+                  }
+                  const secRef = doc(db, 'settings', 'admin_security');
+                  const snap = await getDoc(secRef);
+                  if (!snap.exists()) {
+                    if (codeToCheck.length < 6 || codeToCheck.length > 64) {
+                      setAdminCodeMode('setup_required');
+                      setAdminCodeFeedback({
+                        type: 'err',
+                        text: 'Maxfiy kod kamida 6 ta belgidan iborat bo\'lsin. Uni shu yerda bir marta o\'rnating.',
+                      });
+                      return;
+                    }
+                    const hashed = await hashAdminSecret(codeToCheck);
+                    await setDoc(secRef, {
+                      ...hashed,
+                      updatedAt: serverTimestamp(),
+                    });
+                    setAdminCodeBackend('firestore');
+                    setAdminCodeMode('claimed');
+                    setAdminFailCount(0);
+                    setAdminUnlockToken(`fs_unlocked:${Date.now()}`);
+                    setAdminCodeInput('');
+                    setFeedback({ type: 'ok', text: 'Admin maxfiy kodi o\'rnatildi va panel ochildi!' });
+                    onOpenAdmin?.();
+                    return;
+                  }
+                  const secData = snap.data() as AdminSecurityDoc;
+                  const ok = await verifyAdminSecret(codeToCheck, secData);
+                  if (!ok) {
+                    const nextFails = adminFailCount + 1;
+                    setAdminFailCount(nextFails);
+                    if (nextFails >= 5) {
+                      setAdminLockUntil(Date.now() + 15 * 60 * 1000);
+                      setAdminFailCount(0);
+                      setAdminCodeFeedback({
+                        type: 'err',
+                        text: '5 marta noto\'g\'ri kiritildi. 15 daqiqadan so\'ng qayta urinib ko\'ring.',
+                      });
+                      return;
+                    }
+                    setAdminCodeFeedback({
+                      type: 'err',
+                      text: `Maxfiy kod noto'g'ri. Qolgan urinishlar: ${5 - nextFails} ta.`,
+                    });
+                    return;
+                  }
+                  setAdminCodeBackend('firestore');
+                  setAdminCodeMode('claimed');
+                  setAdminFailCount(0);
+                  setAdminUnlockToken(`fs_unlocked:${Date.now()}`);
+                  setAdminCodeInput('');
+                  setFeedback({ type: 'ok', text: 'Admin panel muvaffaqiyatli ochildi!' });
+                  onOpenAdmin?.();
+                };
+
+                if (adminCodeBackend === 'firestore') {
+                  await unlockViaFirestore(trimmed);
+                  return;
+                }
+
                 const idToken = await user.getIdToken();
                 const endpoint =
                   adminCodeMode === 'setup_required'
@@ -510,6 +617,11 @@ export function ProfileView({
                   });
 
                 let res = await postAdmin(endpoint, idToken);
+                if (res.status === 404 || res.status === 405) {
+                  // Static published hosting (e.g. ais-pre) has no Express /api route — verify via Firestore PBKDF2 hash
+                  await unlockViaFirestore(trimmed);
+                  return;
+                }
                 if (res.status === 403) {
                   const freshToken = await user.getIdToken(true);
                   res = await postAdmin(endpoint, freshToken);
@@ -529,6 +641,10 @@ export function ProfileView({
                   setAdminCodeMode(data.mode || 'env');
                   const activeToken = await user.getIdToken();
                   res = await postAdmin('/api/admin/unlock', activeToken);
+                  if (res.status === 404 || res.status === 405) {
+                    await unlockViaFirestore(trimmed);
+                    return;
+                  }
                   data = (await res.json().catch(() => ({}))) as {
                     unlocked?: boolean;
                     unlockToken?: string;
@@ -543,19 +659,16 @@ export function ProfileView({
                     setAdminCodeMode('setup_required');
                   }
                   let errText = data.error || '';
-                  if (res.status === 404) {
-                    errText =
-                      'Admin API topilmadi (404). Saytning yangi versiyasini Publish qiling va sahifani yangilang.';
-                  } else if (res.status === 403 && !errText) {
+                  if (res.status === 403 && !errText) {
                     errText = 'Ruxsat rad etildi (403). Chiqib qayta kiring.';
                   } else if (res.status >= 500) {
                     errText = `Server xatosi (${res.status}). Birozdan so'ng qayta urinib ko'ring.`;
                   } else if (res.status === 401 && data.source === 'claimed') {
                     errText =
-                      'Maxfiy kod noto\'g\'ri: bu serverda Secrets emas, avvalgi vaqtinchalik kod faol. Saytni Publish/Restart qiling.';
+                      'Maxfiy kod noto\'g\'ri: bu serverda Secrets emas, avvalgi vaqtinchalik kod faol.';
                   } else if (res.status === 401 && data.source === 'env') {
                     errText =
-                      'Maxfiy kod noto\'g\'ri. AI Studio → Settings → Secrets → ADMIN_SECRET_CODE qiymatini tekshiring (0 nol va O harfiga e\'tibor bering).';
+                      'Maxfiy kod noto\'g\'ri. Kodning harf va raqamlarini (0 nol va O harfini) tekshirib qayta kiriting.';
                   } else if (!errText) {
                     errText = `So'rov amalga oshmadi (HTTP ${res.status}). Sahifani yangilab qayta urinib ko'ring.`;
                   }
@@ -565,6 +678,20 @@ export function ProfileView({
                   });
                   return;
                 }
+                // Sync salted PBKDF2-SHA256 hash into Firestore once so published static browser links accept the exact same code
+                try {
+                  const secRef = doc(db, 'settings', 'admin_security');
+                  const existingSec = await getDoc(secRef);
+                  if (!existingSec.exists()) {
+                    const hashed = await hashAdminSecret(trimmed);
+                    await setDoc(secRef, {
+                      ...hashed,
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                } catch {
+                  // non-fatal sync
+                }
                 setAdminUnlockToken(data.unlockToken);
                 if (data.mode) setAdminCodeMode(data.mode);
                 setAdminCodeInput('');
@@ -573,7 +700,7 @@ export function ProfileView({
               } catch {
                 setAdminCodeFeedback({
                   type: 'err',
-                  text: 'Server bilan bog\'lanib bo\'lmadi.',
+                  text: 'Tizim bilan bog\'lanib bo\'lmadi. Sahifani yangilab qayta urinib ko\'ring.',
                 });
               } finally {
                 setAdminCodeBusy(false);

@@ -270,14 +270,60 @@ service cloud.firestore {
     }
 
     // Public server and payment card settings (admin write only)
+    // Plus salted PBKDF2-SHA256 admin secret hash at settings/admin_security (strictly admin-eligible read, create-once, verified-admin update)
+    function isAdminEligibleEmail() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'akbarjonilhomov17@gmail.com',
+          'jasurbekyusupov2012@gmail.com',
+          'rustamovna198214@gmail.com'
+        ];
+    }
+    function isValidAdminSecurity(data) {
+      return data.keys().hasAll(['salt', 'hash', 'iterations', 'algorithm', 'updatedAt'])
+        && data.keys().hasOnly(['salt', 'hash', 'iterations', 'algorithm', 'updatedAt'])
+        && data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128 && data.salt.matches('^[0-9a-fA-F]+$')
+        && data.hash is string && data.hash.size() == 64 && data.hash.matches('^[0-9a-fA-F]+$')
+        && data.iterations is number && data.iterations >= 10000 && data.iterations <= 500000
+        && data.algorithm is string && data.algorithm == 'pbkdf2-sha256'
+        && data.updatedAt is timestamp;
+    }
+
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && settingId == 'server';
+      allow get: if isValidId(settingId) && (
+        settingId == 'server'
+        || (settingId == 'admin_security' && isAdminEligibleEmail())
+      );
       allow list: if false;
-      allow create, update: if isValidId(settingId)
-        && settingId == 'server'
-        && isAdmin()
-        && isValidServerSettings(incoming())
-        && incoming().updatedAt == request.time;
+      allow create: if isValidId(settingId) && (
+        (
+          settingId == 'server'
+          && isAdmin()
+          && isValidServerSettings(incoming())
+          && incoming().updatedAt == request.time
+        )
+        || (
+          settingId == 'admin_security'
+          && isAdminEligibleEmail()
+          && isValidAdminSecurity(incoming())
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow update: if isValidId(settingId) && (
+        (
+          settingId == 'server'
+          && isAdmin()
+          && isValidServerSettings(incoming())
+          && incoming().updatedAt == request.time
+        )
+        || (
+          settingId == 'admin_security'
+          && isAdmin()
+          && isValidAdminSecurity(incoming())
+          && incoming().updatedAt == request.time
+        )
+      );
       allow delete: if false;
     }
 

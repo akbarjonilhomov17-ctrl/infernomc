@@ -137,6 +137,19 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "usernameKey", "nickname", "updatedAt"]
+    },
+    "AdminSecurity": {
+      "title": "Admin Secret Hash",
+      "description": "Salted PBKDF2-SHA256 hash stored at settings/admin_security so admin panel unlock works on static published hosts without hardcoding secrets.",
+      "type": "object",
+      "properties": {
+        "salt": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[0-9a-fA-F]+$" },
+        "hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-fA-F]+$" },
+        "iterations": { "type": "number" },
+        "algorithm": { "type": "string", "enum": ["pbkdf2-sha256"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["salt", "hash", "iterations", "algorithm", "updatedAt"]
     }
   },
   "firestore": {
