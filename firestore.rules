@@ -316,5 +316,39 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isValidId(msgId) && isAdmin();
     }
+
+    // Validation blueprint: UsernameClaim (unique case-insensitive username reservations)
+    function isValidUsernameClaim(data, usernameKey) {
+      return data.keys().hasAll(['uid', 'usernameKey', 'nickname', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'usernameKey', 'nickname', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.usernameKey is string && data.usernameKey == usernameKey
+        && data.usernameKey.size() >= 2 && data.usernameKey.size() <= 32
+        && data.usernameKey.matches('^[a-z0-9_-]+$')
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
+        && data.updatedAt is timestamp;
+    }
+
+    // Unique lowercase username reservations (no PII)
+    match /usernames/{usernameKey} {
+      allow get: if isValidId(usernameKey);
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(usernameKey)
+        && isValidUsernameClaim(incoming(), usernameKey)
+        && incoming().uid == request.auth.uid
+        && canUseReservedAdminUsername(incoming().nickname)
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(usernameKey)
+        && isValidUsernameClaim(incoming(), usernameKey)
+        && canUseReservedAdminUsername(incoming().nickname)
+        && (existing().uid == request.auth.uid || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(usernameKey)
+        && isSignedIn()
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
   }
 }

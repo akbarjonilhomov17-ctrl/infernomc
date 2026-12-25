@@ -10,14 +10,19 @@ import {
   sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   User,
 } from 'firebase/auth';
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
+  limit,
   onSnapshot,
+  query,
   runTransaction,
   serverTimestamp,
   updateDoc,
@@ -30,7 +35,7 @@ import {
   testFirestoreConnection,
 } from '../lib/firebase';
 import { DEFAULT_SERVER_SETTINGS } from '../lib/catalog';
-import { sanitizeNickname } from '../lib/imageUtils';
+import { isValidUsernameFormat, sanitizeNickname, toUsernameKey } from '../lib/imageUtils';
 import {
   BgPreset,
   isAdminEmail,
@@ -54,8 +59,10 @@ interface AuthContextValue {
   setAdminUnlockToken: (token: string | null) => void;
   activeBgPreset: BgPreset;
   setActiveBgPreset: (preset: BgPreset) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, nickname: string) => Promise<void>;
+  isUsernameTaken: (nickname: string, excludeUid?: string) => Promise<boolean>;
   resendVerificationEmail: () => Promise<void>;
   verifyAdminWithGoogle: () => Promise<boolean>;
   reloadAuthUser: () => Promise<boolean>;
@@ -185,16 +192,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const profileRef = doc(db, 'profiles', u.uid);
       const privRef = doc(db, 'user_private', u.uid);
-      const providerId: 'google' | 'password' = 'password';
+      const hasGoogle = u.providerData.some((p) => p.providerId === 'google.com');
+      const providerId: 'google' | 'password' = hasGoogle ? 'google' : 'password';
 
       try {
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(profileRef);
           if (!snap.exists()) {
-            const nick = defaultNicknameFromUser(u, chosenNick);
+            const baseNick = defaultNicknameFromUser(u, chosenNick);
+            let finalNick = baseNick;
+            let finalKey = toUsernameKey(finalNick);
+            if (finalKey.length < 2) {
+              finalNick = `Player_${u.uid.slice(0, 6)}`;
+              finalKey = toUsernameKey(finalNick);
+            }
+            const candidateRef = doc(db, 'usernames', finalKey);
+            const claimSnap = await tx.get(candidateRef);
+            let claimRefToUse = candidateRef;
+            if (claimSnap.exists() && claimSnap.data()?.uid !== u.uid) {
+              const suffix = u.uid.slice(0, 5).toLowerCase();
+              finalNick = `${baseNick.slice(0, 26)}_${suffix}`;
+              finalKey = toUsernameKey(finalNick);
+              claimRefToUse = doc(db, 'usernames', finalKey);
+            }
+            const claimAllowed =
+              !isReservedAdminUsername(finalNick) || isAdminEmail(u.email);
+            const safeNick = claimAllowed ? finalNick : `Player_${u.uid.slice(0, 6)}`;
+            const safeKey = toUsernameKey(safeNick);
+            const safeClaimRef = claimAllowed ? claimRefToUse : doc(db, 'usernames', safeKey);
             tx.set(profileRef, {
               uid: u.uid,
-              nickname: nick,
+              nickname: safeNick,
               avatarUrl: u.photoURL ? u.photoURL.slice(0, 1000) : '',
               rank: 'PLAYER' as const,
               shards: 0,
@@ -209,6 +237,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
+            tx.set(safeClaimRef, {
+              uid: u.uid,
+              usernameKey: safeKey,
+              nickname: safeNick,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            // Backfill username reservation for existing legacy accounts if unclaimed
+            const existingNick = String(snap.data()?.nickname || '');
+            const existingKey = toUsernameKey(existingNick);
+            if (existingKey.length >= 2) {
+              const claimRef = doc(db, 'usernames', existingKey);
+              const claimSnap = await tx.get(claimRef);
+              if (!claimSnap.exists()) {
+                tx.set(claimRef, {
+                  uid: u.uid,
+                  usernameKey: existingKey,
+                  nickname: existingNick,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+            }
           }
         });
       } catch (error) {
@@ -352,6 +402,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const isUsernameTaken = useCallback(async (rawNick: string, excludeUid?: string) => {
+    const key = toUsernameKey(rawNick);
+    if (key.length < 2) return false;
+    try {
+      const claimSnap = await getDoc(doc(db, 'usernames', key));
+      if (claimSnap.exists() && claimSnap.data()?.uid !== excludeUid) {
+        return true;
+      }
+    } catch {
+      // ignore and fall back to profiles scan
+    }
+    try {
+      const profSnap = await getDocs(query(collection(db, 'profiles'), limit(200)));
+      return profSnap.docs.some((d) => {
+        if (excludeUid && d.id === excludeUid) return false;
+        const n = String(d.data()?.nickname || '');
+        return toUsernameKey(n) === key || n.trim().toLowerCase() === rawNick.trim().toLowerCase();
+      });
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    // Call popup directly inside user click gesture for Safari, Firefox, Chrome, and Edge compatibility
+    const cred = await signInWithPopup(auth, provider);
+    await ensureProfile(cred.user);
+    setAuthRevision((v) => v + 1);
+  }, [ensureProfile]);
+
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       await ensureAuthPersistence();
@@ -367,18 +449,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await ensureAuthPersistence();
       const trimmedEmail = email.trim();
       const cleanNick = sanitizeNickname(nickname);
+      if (!isValidUsernameFormat(cleanNick)) {
+        throw new Error('Username 2–32 belgi: faqat harf, raqam, "_" yoki "-" ishlating.');
+      }
       if (isReservedAdminUsername(cleanNick) && !isAdminEmail(trimmedEmail)) {
         throw new Error('Bu username faqat rasmiy adminlar uchun band qilingan.');
       }
-      pendingNicknameRef.current = cleanNick.length >= 2 ? cleanNick : null;
+      const taken = await isUsernameTaken(cleanNick);
+      if (taken) {
+        throw new Error('Bu username allaqachon band! Boshqa username tanlang.');
+      }
+      pendingNicknameRef.current = cleanNick;
       try {
         const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
-        if (cleanNick.length >= 2) {
-          try {
-            await updateProfile(cred.user, { displayName: cleanNick });
-          } catch {
-            // non-fatal
-          }
+        try {
+          await updateProfile(cred.user, { displayName: cleanNick });
+        } catch {
+          // non-fatal
         }
         await ensureProfile(cred.user, cleanNick);
         setAuthRevision((v) => v + 1);
@@ -387,7 +474,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw err;
       }
     },
-    [ensureAuthPersistence, ensureProfile]
+    [ensureAuthPersistence, ensureProfile, isUsernameTaken]
   );
 
   const resendVerificationEmail = useCallback(async () => {
@@ -458,14 +545,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const payload: Record<string, unknown> = {
         updatedAt: serverTimestamp(),
       };
-      if (patch.nickname !== undefined) {
-        const nick = sanitizeNickname(patch.nickname);
-        if (nick.length < 2) throw new Error('Nick kamida 2 ta belgidan iborat bo\'lishi kerak.');
-        if (isReservedAdminUsername(nick) && !isAdminEmail(user.email)) {
-          throw new Error('Bu username faqat rasmiy adminlar uchun band qilingan.');
-        }
-        payload.nickname = nick;
-      }
       if (patch.avatarUrl !== undefined) {
         if (patch.avatarUrl.length > 160000) throw new Error('Avatar rasmi juda katta.');
         payload.avatarUrl = patch.avatarUrl;
@@ -473,13 +552,66 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (patch.bgPreset !== undefined) {
         payload.bgPreset = patch.bgPreset;
       }
+
+      if (patch.nickname !== undefined) {
+        const nick = sanitizeNickname(patch.nickname);
+        if (!isValidUsernameFormat(nick)) {
+          throw new Error('Username 2–32 belgi: faqat harf, raqam, "_" yoki "-" ishlating.');
+        }
+        if (isReservedAdminUsername(nick) && !isAdminEmail(user.email)) {
+          throw new Error('Bu username faqat rasmiy adminlar uchun band qilingan.');
+        }
+        const newKey = toUsernameKey(nick);
+        const takenInProfiles = await isUsernameTaken(nick, user.uid);
+        if (takenInProfiles) {
+          throw new Error('Bu username allaqachon band! Boshqa username tanlang.');
+        }
+        payload.nickname = nick;
+        const profileRef = doc(db, 'profiles', user.uid);
+        const newClaimRef = doc(db, 'usernames', newKey);
+        try {
+          await runTransaction(db, async (tx) => {
+            const profSnap = await tx.get(profileRef);
+            if (!profSnap.exists()) {
+              throw new Error('Profil topilmadi.');
+            }
+            const oldNick = String(profSnap.data()?.nickname || '');
+            const oldKey = toUsernameKey(oldNick);
+            const newClaimSnap = await tx.get(newClaimRef);
+            if (newClaimSnap.exists() && newClaimSnap.data()?.uid !== user.uid) {
+              throw new Error('Bu username allaqachon band! Boshqa username tanlang.');
+            }
+            if (oldKey && oldKey !== newKey && oldKey.length >= 2) {
+              const oldClaimRef = doc(db, 'usernames', oldKey);
+              const oldClaimSnap = await tx.get(oldClaimRef);
+              if (oldClaimSnap.exists() && oldClaimSnap.data()?.uid === user.uid) {
+                tx.delete(oldClaimRef);
+              }
+            }
+            tx.set(newClaimRef, {
+              uid: user.uid,
+              usernameKey: newKey,
+              nickname: nick,
+              updatedAt: serverTimestamp(),
+            });
+            tx.update(profileRef, payload);
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.message.includes('username')) {
+            throw err;
+          }
+          handleFirestoreError(err, OperationType.UPDATE, `profiles/${user.uid}`);
+        }
+      }
+
       try {
         await updateDoc(doc(db, 'profiles', user.uid), payload);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `profiles/${user.uid}`);
       }
     },
-    [user]
+    [user, isUsernameTaken]
   );
 
   const setActiveBgPreset = useCallback(
@@ -522,8 +654,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAdminUnlockToken,
         activeBgPreset,
         setActiveBgPreset,
+        signInWithGoogle,
         signInWithEmail,
         registerWithEmail,
+        isUsernameTaken,
         resendVerificationEmail,
         verifyAdminWithGoogle,
         reloadAuthUser,

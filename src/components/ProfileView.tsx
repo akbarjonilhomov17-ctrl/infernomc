@@ -24,7 +24,7 @@ import {
   sendPasswordResetEmail,
   updatePassword,
 } from 'firebase/auth';
-import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -34,8 +34,8 @@ import {
   formatNum,
   formatUZS,
 } from '../lib/catalog';
-import { compressImageFile } from '../lib/imageUtils';
-import { BgPreset, CartItem, isAdminEmail, StoreOrder } from '../types';
+import { compressImageFile, isValidUsernameFormat } from '../lib/imageUtils';
+import { BgPreset, CartItem, PlayerProfile, StoreOrder } from '../types';
 
 interface ProfileViewProps {
   onOpenAuth: () => void;
@@ -85,6 +85,8 @@ export function ProfileView({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+  const [playersList, setPlayersList] = useState<Pick<PlayerProfile, 'uid' | 'nickname' | 'rank'>[]>([]);
+  const [playersLoading, setPlayersLoading] = useState(false);
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -185,6 +187,31 @@ export function ProfileView({
     return unsub;
   }, [authReady, user?.uid]);
 
+  // One-time bounded fetch of public usernames (no PII) for Kabinet display
+  const loadPlayersList = async () => {
+    setPlayersLoading(true);
+    try {
+      const snap = await getDocs(query(collection(db, 'profiles'), limit(100)));
+      const rows = snap.docs
+        .map((d) => {
+          const p = d.data() as PlayerProfile;
+          return { uid: p.uid || d.id, nickname: p.nickname, rank: p.rank };
+        })
+        .filter((r) => Boolean(r.nickname))
+        .sort((a, b) => a.nickname.localeCompare(b.nickname, undefined, { sensitivity: 'base' }));
+      setPlayersList(rows);
+    } catch {
+      // non-fatal public read
+    } finally {
+      setPlayersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!authReady || !user?.uid) return;
+    void loadPlayersList();
+  }, [authReady, user?.uid, profile?.nickname]);
+
   if (!user) {
     return (
       <div className="max-w-xl mx-auto px-4 py-20">
@@ -210,10 +237,18 @@ export function ProfileView({
   const handleSaveNickname = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    if (!isValidUsernameFormat(nickname)) {
+      setFeedback({
+        type: 'err',
+        text: 'Username 2–32 belgi: faqat harf, raqam, "_" yoki "-" ishlating.',
+      });
+      return;
+    }
     setSavingNick(true);
     try {
       await updateUserProfile({ nickname });
-      setFeedback({ type: 'ok', text: 'Nick muvaffaqiyatli saqlandi.' });
+      setFeedback({ type: 'ok', text: 'Username muvaffaqiyatli saqlandi.' });
+      void loadPlayersList();
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -394,11 +429,19 @@ export function ProfileView({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
             Shaxsiy kabinet
           </h1>
-          <p className="mt-1 text-sm text-white/60 truncate">{user.email}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+            {profile?.nickname && (
+              <span className="font-mono font-semibold text-amber-300">
+                @{profile.nickname}
+              </span>
+            )}
+            {profile?.nickname && <span className="text-white/25">·</span>}
+            <span className="text-white/60 truncate">{user.email}</span>
+          </div>
         </div>
         <button
           onClick={() => void logout()}
@@ -832,16 +875,24 @@ export function ProfileView({
 
           <form onSubmit={handleSaveNickname} className="space-y-3 pt-2 border-t border-white/10">
             <label className="block">
-              <span className="block text-xs text-white/70 mb-1.5">Minecraft Nick</span>
+              <span className="block text-xs text-white/70 mb-1.5">
+                Username (takrorlanmas Minecraft Nick)
+              </span>
               <input
                 type="text"
                 required
                 minLength={2}
                 maxLength={32}
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
-                className="glass-input w-full rounded-xl px-4 py-2.5 text-sm text-white"
+                className="glass-input w-full rounded-xl px-4 py-2.5 text-base sm:text-sm text-white"
               />
+              <span className="block text-[11px] text-white/45 mt-1">
+                2–32 belgi: harf, raqam, "_" yoki "-". Har bir username faqat 1 kishiga tegishli.
+              </span>
             </label>
             <button
               type="submit"
@@ -849,7 +900,7 @@ export function ProfileView({
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{savingNick ? 'Saqlanmoqda...' : 'Nickni saqlash'}</span>
+              <span>{savingNick ? 'Saqlanmoqda...' : 'Username saqlash'}</span>
             </button>
           </form>
         </section>
@@ -1074,6 +1125,68 @@ export function ProfileView({
                       <span>{st.label}</span>
                     </span>
                   </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Public Registered Usernames in Kabinet (strictly no PII/Gmail) */}
+      <section className="glass-panel rounded-2xl overflow-hidden">
+        <div className="p-6 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-white">Saytdagi username&apos;lar</h2>
+            <p className="mt-1 text-xs text-white/60">
+              Band qilingan o&apos;yinchi nomlari ({playersList.length} ta). Bir username faqat 1 kishiga beriladi.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={playersLoading}
+            onClick={() => void loadPlayersList()}
+            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/16 border border-white/14 text-xs font-semibold text-white cursor-pointer disabled:opacity-55"
+          >
+            {playersLoading ? 'Yangilanmoqda...' : 'Yangilash'}
+          </button>
+        </div>
+
+        {playersLoading && playersList.length === 0 ? (
+          <div className="p-8 text-center text-sm text-white/60">Yuklanmoqda...</div>
+        ) : playersList.length === 0 ? (
+          <div className="p-8 text-center text-sm text-white/60">
+            Hozircha ro&apos;yxatdan o&apos;tgan username&apos;lar yo&apos;q.
+          </div>
+        ) : (
+          <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {playersList.map((p) => {
+              const isMe = p.uid === user.uid;
+              return (
+                <div
+                  key={p.uid}
+                  className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border ${
+                    isMe
+                      ? 'bg-amber-500/12 border-amber-400/35'
+                      : 'bg-black/30 border-white/10'
+                  }`}
+                >
+                  <span className="font-mono text-sm text-white truncate">
+                    @{p.nickname}
+                    {isMe && <span className="ml-1.5 text-[11px] font-sans text-amber-300">(Siz)</span>}
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold shrink-0 ${
+                      p.rank === 'ADMIN'
+                        ? 'text-rose-300'
+                        : p.rank === 'ACE+'
+                        ? 'text-amber-300'
+                        : p.rank === 'ACE'
+                        ? 'text-purple-300'
+                        : 'text-white/50'
+                    }`}
+                  >
+                    {p.rank === 'PLAYER' ? 'Oddiy' : p.rank}
+                  </span>
                 </div>
               );
             })}

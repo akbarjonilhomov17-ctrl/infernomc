@@ -38,7 +38,11 @@ let claimedAdminCode: { salt: string; hash: string } | null = null;
 const adminUnlockFailures = new Map<string, number[]>();
 
 function getConfiguredAdminCode(): string {
-  return (process.env.ADMIN_SECRET_CODE || '').trim();
+  return (process.env.ADMIN_SECRET_CODE || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
 }
 
 function sha256Hex(value: string): string {

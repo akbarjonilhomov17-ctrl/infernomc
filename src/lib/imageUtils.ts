@@ -76,6 +76,20 @@ export function sanitizeNickname(raw: string): string {
   return raw.trim().slice(0, 32);
 }
 
+export function isValidUsernameFormat(raw: string): boolean {
+  const s = raw.trim();
+  return /^[a-zA-Z0-9_-]{2,32}$/.test(s);
+}
+
+export function toUsernameKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 32);
+}
+
 export function rankPriority(rank: string): number {
   if (rank === 'ADMIN') return 10;
   if (rank === 'ACE+') return 3;

@@ -31,7 +31,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatDate, formatNum, formatUZS, OFFICIAL_TELEGRAM_URL } from '../lib/catalog';
-import { rankPriority } from '../lib/imageUtils';
+import { rankPriority, toUsernameKey } from '../lib/imageUtils';
 import {
   ADMIN_EMAILS,
   OrderReceipt,
@@ -545,6 +545,10 @@ export function AdminPanelView() {
       batch.delete(doc(db, 'profiles', deletingUser.uid));
       batch.delete(doc(db, 'user_private', deletingUser.uid));
       batch.delete(doc(db, 'user_backgrounds', deletingUser.uid));
+      const nickKey = toUsernameKey(deletingUser.nickname);
+      if (nickKey.length >= 2) {
+        batch.delete(doc(db, 'usernames', nickKey));
+      }
       await batch.commit();
       setNotice({
         type: 'ok',
@@ -576,7 +580,7 @@ export function AdminPanelView() {
     setClearingAll(true);
     setNotice(null);
     try {
-      const chunkSize = 120;
+      const chunkSize = 100;
       for (let i = 0; i < targets.length; i += chunkSize) {
         const chunk = targets.slice(i, i + chunkSize);
         const batch = writeBatch(db);
@@ -584,6 +588,10 @@ export function AdminPanelView() {
           batch.delete(doc(db, 'profiles', t.uid));
           batch.delete(doc(db, 'user_private', t.uid));
           batch.delete(doc(db, 'user_backgrounds', t.uid));
+          const nickKey = toUsernameKey(t.nickname);
+          if (nickKey.length >= 2) {
+            batch.delete(doc(db, 'usernames', nickKey));
+          }
         }
         await batch.commit();
       }

@@ -125,6 +125,18 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["msgId", "userId", "senderEmail", "targetAdmin", "subject", "message", "createdAt"]
+    },
+    "UsernameClaim": {
+      "title": "Unique Username Claim",
+      "description": "Case-insensitive reservation record guaranteeing one player cannot take another player's username.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "usernameKey": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "usernameKey", "nickname", "updatedAt"]
     }
   },
   "firestore": {
@@ -159,6 +171,10 @@
     "/support_messages/{msgId}": {
       "schema": { "$ref": "#/entities/SupportMessage" },
       "description": "User complaints and support messages readable only by the two authorized admins."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username reservation docs preventing duplicate player usernames."
     }
   }
 }
