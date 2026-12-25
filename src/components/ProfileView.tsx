@@ -498,19 +498,27 @@ export function ProfileView({
                   adminCodeMode === 'setup_required'
                     ? '/api/admin/setup-code'
                     : '/api/admin/unlock';
-                let res = await fetch(endpoint, {
-                  method: 'POST',
-                  cache: 'no-store',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                  },
-                  body: JSON.stringify({ code: trimmed }),
-                });
+                const postAdmin = async (url: string, tokenToUse: string) =>
+                  fetch(url, {
+                    method: 'POST',
+                    cache: 'no-store',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${tokenToUse}`,
+                    },
+                    body: JSON.stringify({ code: trimmed }),
+                  });
+
+                let res = await postAdmin(endpoint, idToken);
+                if (res.status === 403) {
+                  const freshToken = await user.getIdToken(true);
+                  res = await postAdmin(endpoint, freshToken);
+                }
                 let data = (await res.json().catch(() => ({}))) as {
                   unlocked?: boolean;
                   unlockToken?: string;
                   mode?: 'env' | 'claimed';
+                  source?: 'env' | 'claimed';
                   code?: string;
                   error?: string;
                 };
@@ -519,19 +527,13 @@ export function ProfileView({
                   (res.status === 409 || data.code === 'already_configured')
                 ) {
                   setAdminCodeMode(data.mode || 'env');
-                  res = await fetch('/api/admin/unlock', {
-                    method: 'POST',
-                    cache: 'no-store',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      Authorization: `Bearer ${idToken}`,
-                    },
-                    body: JSON.stringify({ code: trimmed }),
-                  });
+                  const activeToken = await user.getIdToken();
+                  res = await postAdmin('/api/admin/unlock', activeToken);
                   data = (await res.json().catch(() => ({}))) as {
                     unlocked?: boolean;
                     unlockToken?: string;
                     mode?: 'env' | 'claimed';
+                    source?: 'env' | 'claimed';
                     code?: string;
                     error?: string;
                   };
@@ -540,9 +542,26 @@ export function ProfileView({
                   if (data.code === 'setup_required') {
                     setAdminCodeMode('setup_required');
                   }
+                  let errText = data.error || '';
+                  if (res.status === 404) {
+                    errText =
+                      'Admin API topilmadi (404). Saytning yangi versiyasini Publish qiling va sahifani yangilang.';
+                  } else if (res.status === 403 && !errText) {
+                    errText = 'Ruxsat rad etildi (403). Chiqib qayta kiring.';
+                  } else if (res.status >= 500) {
+                    errText = `Server xatosi (${res.status}). Birozdan so'ng qayta urinib ko'ring.`;
+                  } else if (res.status === 401 && data.source === 'claimed') {
+                    errText =
+                      'Maxfiy kod noto\'g\'ri: bu serverda Secrets emas, avvalgi vaqtinchalik kod faol. Saytni Publish/Restart qiling.';
+                  } else if (res.status === 401 && data.source === 'env') {
+                    errText =
+                      'Maxfiy kod noto\'g\'ri. AI Studio → Settings → Secrets → ADMIN_SECRET_CODE qiymatini tekshiring (0 nol va O harfiga e\'tibor bering).';
+                  } else if (!errText) {
+                    errText = `So'rov amalga oshmadi (HTTP ${res.status}). Sahifani yangilab qayta urinib ko'ring.`;
+                  }
                   setAdminCodeFeedback({
                     type: 'err',
-                    text: data.error || 'Maxfiy kod noto\'g\'ri.',
+                    text: errText,
                   });
                   return;
                 }

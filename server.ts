@@ -754,7 +754,11 @@ async function startServer() {
     if (!matches) {
       recordAdminUnlockFailure(uidKey);
       recordAdminUnlockFailure(ipKey);
-      res.status(401).json({ error: 'Maxfiy kod noto\'g\'ri.' });
+      res.status(401).json({
+        code: 'wrong_code',
+        source: envCode ? 'env' : 'claimed',
+        error: 'Maxfiy kod noto\'g\'ri.',
+      });
       return;
     }
 
