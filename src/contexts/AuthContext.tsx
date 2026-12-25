@@ -10,7 +10,6 @@ import {
   sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updateProfile,
   User,
@@ -59,7 +58,6 @@ interface AuthContextValue {
   setAdminUnlockToken: (token: string | null) => void;
   activeBgPreset: BgPreset;
   setActiveBgPreset: (preset: BgPreset) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, nickname: string) => Promise<void>;
   isUsernameTaken: (nickname: string, excludeUid?: string) => Promise<boolean>;
@@ -341,44 +339,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Subscribe to auth state changes (auto-restores valid session and clears deleted accounts)
+  // Subscribe to auth state changes (instant non-blocking restore + background account check)
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+    const unsub = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
-        try {
-          await currentUser.reload();
-        } catch (reloadErr) {
-          const code =
-            typeof reloadErr === 'object' && reloadErr !== null && 'code' in reloadErr
-              ? String((reloadErr as { code?: string }).code)
-              : '';
-          if (
-            code === 'auth/user-not-found' ||
-            code === 'auth/user-disabled' ||
-            code === 'auth/user-token-expired' ||
-            code === 'auth/invalid-user-token'
-          ) {
-            await signOut(auth).catch(() => {});
-            setUser(null);
-            setProfile(null);
-            setAuthReady(true);
-            return;
+        setUser(currentUser);
+        setAdminUnlockTokenState(readStoredAdminUnlock(currentUser.uid, currentUser.email));
+        setAuthReady(true);
+
+        // Verify account status and ensure profile asynchronously so initial load never stalls
+        void (async () => {
+          try {
+            await currentUser.reload();
+          } catch (reloadErr) {
+            const code =
+              typeof reloadErr === 'object' && reloadErr !== null && 'code' in reloadErr
+                ? String((reloadErr as { code?: string }).code)
+                : '';
+            if (
+              code === 'auth/user-not-found' ||
+              code === 'auth/user-disabled' ||
+              code === 'auth/user-token-expired' ||
+              code === 'auth/invalid-user-token'
+            ) {
+              await signOut(auth).catch(() => {});
+              setUser(null);
+              setProfile(null);
+              setAdminUnlockTokenState(null);
+              return;
+            }
           }
-        }
-        const freshUser = auth.currentUser ?? currentUser;
-        setUser(freshUser);
-        setAdminUnlockTokenState(readStoredAdminUnlock(freshUser.uid, freshUser.email));
-        try {
-          await ensureProfile(freshUser);
-        } catch (err) {
-          console.error('ensureProfile failed:', err);
-        }
+          const freshUser = auth.currentUser ?? currentUser;
+          setUser(freshUser);
+          setAuthRevision((v) => v + 1);
+          try {
+            await ensureProfile(freshUser);
+          } catch (err) {
+            console.error('ensureProfile failed:', err);
+          }
+        })();
       } else {
         setUser(null);
         setProfile(null);
         setAdminUnlockTokenState(null);
+        setAuthReady(true);
       }
-      setAuthReady(true);
     });
     return unsub;
   }, [ensureProfile, readStoredAdminUnlock]);
@@ -473,15 +478,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
   }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    // Call popup directly inside user click gesture for Safari, Firefox, Chrome, and Edge compatibility
-    const cred = await signInWithPopup(auth, provider);
-    await ensureProfile(cred.user);
-    setAuthRevision((v) => v + 1);
-  }, [ensureProfile]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
@@ -711,7 +707,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAdminUnlockToken,
         activeBgPreset,
         setActiveBgPreset,
-        signInWithGoogle,
         signInWithEmail,
         registerWithEmail,
         isUsernameTaken,

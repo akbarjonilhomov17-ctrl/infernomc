@@ -167,13 +167,20 @@ export function ProfileView({
         await syncFirestoreStatus();
       }
     };
-    void syncStatus();
-    const onFocus = () => {
+    let lastSyncAt = 0;
+    const runSync = () => {
+      const now = Date.now();
+      if (now - lastSyncAt < 10_000) return;
+      lastSyncAt = now;
       void syncStatus();
+    };
+    runSync();
+    const onFocus = () => {
+      runSync();
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void syncStatus();
+        runSync();
       }
     };
     window.addEventListener('focus', onFocus);
@@ -183,7 +190,7 @@ export function ProfileView({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [authReady, user, isAdminEligible, adminUnlockToken, setAdminUnlockToken]);
+  }, [authReady, user?.uid, isAdminEligible, adminUnlockToken, setAdminUnlockToken]);
 
   // Live orders listener for the signed-in user
   useEffect(() => {
