@@ -4,6 +4,7 @@ import { ASSETS, formatNum, formatUZS, STORE_CATALOG } from '../lib/catalog';
 import { LiveMcStatus } from '../lib/mcStatus';
 import { AppPage, CatalogItem, ServerSettings } from '../types';
 import { PackageVisual } from './PackageVisual';
+import { WinterBanner } from './WinterBanner';
 
 interface HomeViewProps {
   settings: ServerSettings;
@@ -18,6 +19,7 @@ interface HomeViewProps {
   };
   onNavigate: (page: AppPage) => void;
   onQuickBuy: (item: CatalogItem) => void;
+  winterEventEnabled?: boolean;
 }
 
 export function HomeView({
@@ -28,6 +30,7 @@ export function HomeView({
   realStats,
   onNavigate,
   onQuickBuy,
+  winterEventEnabled = false,
 }: HomeViewProps) {
   const [copied, setCopied] = useState(false);
 
@@ -72,6 +75,8 @@ export function HomeView({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-12 sm:space-y-16">
+      {winterEventEnabled && <WinterBanner />}
+
       {/* Hero Split */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         <div className="lg:col-span-7 glass-panel rounded-2xl p-7 sm:p-10 flex flex-col justify-between">

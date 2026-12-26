@@ -16,6 +16,8 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { ProfileView } from './components/ProfileView';
 import { AdminPanelView } from './components/AdminPanelView';
 import { SupportModal } from './components/SupportModal';
+import { SnowOverlay } from './components/SnowOverlay';
+import { HolidayLights } from './components/HolidayLights';
 import { AppPage, CartItem, CatalogItem, PlayerProfile } from './types';
 
 const CART_STORAGE_KEY = 'inferno_cart_v1';
@@ -32,7 +34,7 @@ function readStoredCart(): CartItem[] {
 }
 
 function AppContent() {
-  const { authReady, activeBgPreset, settings, isAdmin, adminUnlocked } = useAuth();
+  const { authReady, activeBgPreset, winterEventEnabled, settings, isAdmin, adminUnlocked } = useAuth();
   const [showLoader, setShowLoader] = useState(true);
   const [page, setPage] = useState<AppPage>('home');
   const [authOpen, setAuthOpen] = useState(false);
@@ -230,7 +232,15 @@ function AppContent() {
           className="absolute inset-0 transition-all duration-500"
           style={{ background: activeBg.scrim }}
         />
+        {winterEventEnabled && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 transition-opacity duration-500 bg-gradient-to-b from-sky-900/28 via-sky-950/12 to-indigo-950/24"
+          />
+        )}
       </div>
+
+      {winterEventEnabled && <SnowOverlay />}
 
       {/* FOREGROUND APP SHELL AT z-10 */}
       <div className="relative z-10 min-h-screen flex flex-col">
@@ -250,6 +260,8 @@ function AppContent() {
           pendingAdminCount={pendingAdminCount}
         />
 
+        {winterEventEnabled && <HolidayLights />}
+
         <main className="flex-1">
           {page === 'home' && (
             <HomeView
@@ -263,6 +275,7 @@ function AppContent() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               onQuickBuy={quickBuy}
+              winterEventEnabled={winterEventEnabled}
             />
           )}
           {page === 'store' && (

@@ -16,6 +16,7 @@ import {
   Eye,
   EyeOff,
   Mail,
+  Snowflake,
 } from 'lucide-react';
 import {
   EmailAuthProvider,
@@ -83,6 +84,8 @@ export function ProfileView({
     setAdminUnlockToken,
     activeBgPreset,
     setActiveBgPreset,
+    winterEventEnabled,
+    setWinterEventEnabled,
     updateUserProfile,
     logout,
   } = useAuth();
@@ -1104,6 +1107,52 @@ export function ProfileView({
                 </button>
               );
             })}
+          </div>
+
+          <div className="pt-4 border-t border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl bg-sky-500/[0.08] border border-sky-300/25 p-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-sky-400/15 border border-sky-300/30 flex items-center justify-center shrink-0">
+                  <Snowflake className="w-4 h-4 text-sky-200" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">Qishki Event (Yangi Yil)</p>
+                  <p className="text-xs text-white/65 mt-0.5">
+                    Qor yog'ishi, bayram chiroqlari va Yangi Yil bannerini yoqish yoki o'chirish.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={winterEventEnabled}
+                aria-label="Qishki Eventni yoqish yoki o'chirish"
+                onClick={() => setWinterEventEnabled(!winterEventEnabled)}
+                className="flex items-center gap-2.5 self-start sm:self-center shrink-0 cursor-pointer group"
+              >
+                <span
+                  className={`text-xs font-semibold ${
+                    winterEventEnabled ? 'text-sky-200' : 'text-white/55'
+                  }`}
+                >
+                  {winterEventEnabled ? 'Yoqilgan' : "O'chirilgan"}
+                </span>
+                <span
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${
+                    winterEventEnabled
+                      ? 'bg-sky-500 border-sky-300/60'
+                      : 'bg-white/12 border-white/20'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                      winterEventEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
+              </button>
+            </div>
           </div>
         </section>
       </div>

@@ -115,12 +115,51 @@
   transition: width 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes holiday-twinkle-a {
+  0%, 100% {
+    opacity: 1;
+    filter: brightness(1.15);
+  }
+  50% {
+    opacity: 0.45;
+    filter: brightness(0.8);
+  }
+}
+
+@keyframes holiday-twinkle-b {
+  0%, 100% {
+    opacity: 0.5;
+    filter: brightness(0.85);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+}
+
+.holiday-bulb-a {
+  animation: holiday-twinkle-a 2.8s ease-in-out infinite;
+}
+
+.holiday-bulb-b {
+  animation: holiday-twinkle-b 3.4s ease-in-out infinite;
+}
+
+.holiday-bulb-c {
+  animation: holiday-twinkle-a 3.9s ease-in-out infinite 0.9s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glass-hover:hover {
     transform: none;
   }
   .mc-progress-fill {
     transition: none;
+  }
+  .holiday-bulb-a,
+  .holiday-bulb-b,
+  .holiday-bulb-c {
+    animation: none;
   }
 }
 

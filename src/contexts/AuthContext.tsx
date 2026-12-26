@@ -45,6 +45,7 @@ import {
 } from '../types';
 
 const THEME_STORAGE_KEY = 'inferno_bg_theme_v1';
+const WINTER_EVENT_STORAGE_KEY = 'inferno_winter_event_v1';
 
 interface AuthContextValue {
   user: User | null;
@@ -58,6 +59,8 @@ interface AuthContextValue {
   setAdminUnlockToken: (token: string | null) => void;
   activeBgPreset: BgPreset;
   setActiveBgPreset: (preset: BgPreset) => Promise<void>;
+  winterEventEnabled: boolean;
+  setWinterEventEnabled: (enabled: boolean) => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, nickname: string) => Promise<void>;
   isUsernameTaken: (nickname: string, excludeUid?: string) => Promise<boolean>;
@@ -105,6 +108,17 @@ function readStoredTheme(): BgPreset {
   return 'netherite';
 }
 
+function readStoredWinterEvent(): boolean {
+  try {
+    const val = window.localStorage.getItem(WINTER_EVENT_STORAGE_KEY);
+    if (val === '0' || val === 'false') return false;
+    if (val === '1' || val === 'true') return true;
+  } catch {
+    // ignore storage errors (Safari Private / restricted iframe)
+  }
+  return true;
+}
+
 function mergeWithCurrentDefaults(raw: Partial<ServerSettings>): ServerSettings {
   const merged: ServerSettings = {
     ...DEFAULT_SERVER_SETTINGS,
@@ -136,6 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [settings, setSettings] = useState<ServerSettings>(DEFAULT_SERVER_SETTINGS);
   const [activeBgPreset, setActiveBgPresetState] = useState<BgPreset>(readStoredTheme);
+  const [winterEventEnabled, setWinterEventEnabledState] = useState<boolean>(readStoredWinterEvent);
   const [authReady, setAuthReady] = useState(false);
   const [authRevision, setAuthRevision] = useState(0);
   const [adminUnlockToken, setAdminUnlockTokenState] = useState<string | null>(null);
@@ -693,6 +708,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
+  const setWinterEventEnabled = useCallback((enabled: boolean) => {
+    setWinterEventEnabledState(enabled);
+    try {
+      window.localStorage.setItem(WINTER_EVENT_STORAGE_KEY, enabled ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -707,6 +731,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAdminUnlockToken,
         activeBgPreset,
         setActiveBgPreset,
+        winterEventEnabled,
+        setWinterEventEnabled,
         signInWithEmail,
         registerWithEmail,
         isUsernameTaken,
