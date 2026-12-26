@@ -142,9 +142,9 @@ const adminAuth = adminApp ? getAuth(adminApp) : null;
 
 function getEmailConfig() {
   const fromName =
-    (process.env.SMTP_FROM_NAME || process.env.RESEND_FROM_NAME || 'INFERNO SMP')
+    (process.env.SMTP_FROM_NAME || process.env.RESEND_FROM_NAME || 'INFERNO MC')
       .replace(/["<>\r\n]/g, '')
-      .trim() || 'INFERNO SMP';
+      .trim() || 'INFERNO MC';
 
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
   const resendFromEmail =
@@ -867,7 +867,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`INFERNO SMP server running on http://0.0.0.0:${PORT}`);
+    console.log(`INFERNO MC server running on http://0.0.0.0:${PORT}`);
   });
 }
 

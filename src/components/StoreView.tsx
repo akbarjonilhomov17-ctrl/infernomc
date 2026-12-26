@@ -30,7 +30,7 @@ export function StoreView({ onAddToCart, onQuickBuy, cartCount, onOpenCart }: St
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
         <div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            INFERNO SMP Do'koni
+            INFERNO MC Do'koni
           </h1>
           <p className="mt-2 text-sm sm:text-base text-white/65 max-w-2xl">
             Barcha narxlar rasmiy so'mda (UZS) ko'rsatilgan. Har bir paket uchun alohida

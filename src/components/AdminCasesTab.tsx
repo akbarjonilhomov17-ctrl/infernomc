@@ -2,16 +2,13 @@ import { useEffect, useState } from 'react';
 import { Gift, RefreshCw, Database, CheckCircle2, AlertCircle } from 'lucide-react';
 import {
   collection,
-  doc,
-  getDocs,
   limit,
   onSnapshot,
   query,
-  serverTimestamp,
-  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { CASE_TIERS } from '../lib/catalog';
+import { ensureCasePoolSeeded } from '../lib/casePool';
 import { CaseMetaDoc, CaseTier, UserPromoDoc } from '../types';
 
 const TIERS: CaseTier[] = ['ace', 'legend', 'duke'];
@@ -61,49 +58,12 @@ export function AdminCasesTab() {
     setSeeding(true);
     setStatus(null);
     try {
-      const { buildShuffledTierPool } = await import('../lib/caseSeed');
-
-      // Check existing meta so we don't accidentally reset an active pool
-      const existingMeta = await getDocs(collection(db, 'case_meta'));
-      if (!forceReset && existingMeta.size >= 3) {
-        setStatus({
-          type: 'ok',
-          text: '150 ta promocode bazada allaqachon yuklangan!',
-        });
-        setSeeding(false);
-        return;
-      }
-
-      for (const tier of TIERS) {
-        const pool = buildShuffledTierPool(tier);
-        const batch = writeBatch(db);
-        pool.forEach((entry, idx) => {
-          const slotId = `${tier}_${idx}`;
-          batch.set(doc(db, 'case_promos', slotId), {
-            slotId,
-            tier: entry.tier,
-            group: entry.group,
-            rewardAmount: entry.rewardAmount,
-            rewardLabel: entry.rewardLabel,
-            code: entry.code,
-            status: 'available',
-            claimedBy: '',
-            claimedAt: null,
-            expiresAtMs: 0,
-          });
-        });
-        batch.set(doc(db, 'case_meta', tier), {
-          tier,
-          nextIndex: 0,
-          total: pool.length,
-          updatedAt: serverTimestamp(),
-        });
-        await batch.commit();
-      }
-
+      const didSeedNew = await ensureCasePoolSeeded(forceReset);
       setStatus({
         type: 'ok',
-        text: '150 ta promocode (50 ACE, 50 LEGEND, 50 DUKE) tasodifiy aralashtirilgan holda bazaga yuklandi!',
+        text: didSeedNew
+          ? '150 ta promocode ($100,000 – $3,000,000) tasodifiy aralashtirilgan holda bazaga yuklandi!'
+          : 'Baza tekshirildi va mavjud barcha ochilmagan kodlar yangi summalar ($100,000 – $3,000,000) bilan sinxronlandi!',
       });
     } catch (err) {
       setStatus({

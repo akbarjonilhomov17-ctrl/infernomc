@@ -83,7 +83,7 @@ export function LeaderboardView({ profiles, loading }: LeaderboardViewProps) {
             <Trophy className="w-10 h-10 text-white/30 mx-auto" />
             <h2 className="text-lg font-semibold text-white">Hozircha o'yinchilar yo'q</h2>
             <p className="text-sm text-white/60 max-w-md mx-auto">
-              Birinchi bo'lib ro'yxatdan o'ting va INFERNO SMP Top Donate jadvalining eng
+              Birinchi bo'lib ro'yxatdan o'ting va INFERNO MC Top Donate jadvalining eng
               yuqorisidan joy oling.
             </p>
           </div>

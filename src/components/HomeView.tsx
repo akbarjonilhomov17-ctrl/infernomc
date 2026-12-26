@@ -84,7 +84,7 @@ export function HomeView({
           <div className="w-28 h-28 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-3xl overflow-hidden shrink-0 shadow-[0_20px_50px_rgba(245,158,11,0.28)] border-2 border-amber-400/45 bg-[#fbbf24]">
             <img
               src={ASSETS.logo}
-              alt="INFERNO SMP rasmiy logotipi"
+              alt="INFERNO MC rasmiy logotipi"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
@@ -93,7 +93,7 @@ export function HomeView({
           {/* Center: Server name & PREMIUM SURVIVAL > LAUNCHED */}
           <div className="flex-1 text-center md:text-left min-w-0">
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-none">
-              {settings.serverName || 'INFERNO SMP'}
+              {settings.serverName || 'INFERNO MC'}
             </h1>
             <p className="mt-3 text-xs sm:text-sm lg:text-base font-mono font-bold tracking-[0.18em] text-amber-300 uppercase">
               PREMIUM SURVIVAL &gt; LAUNCHED

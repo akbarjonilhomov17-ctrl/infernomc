@@ -171,7 +171,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src={ASSETS.logo}
-            alt="INFERNO SMP"
+            alt="INFERNO MC"
             referrerPolicy="no-referrer"
             className="h-16 w-16 rounded-2xl mb-4 object-cover shadow-lg border border-amber-400/35"
           />

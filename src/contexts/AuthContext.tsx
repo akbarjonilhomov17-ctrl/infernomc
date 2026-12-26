@@ -139,6 +139,9 @@ function mergeWithCurrentDefaults(raw: Partial<ServerSettings>): ServerSettings 
     ...DEFAULT_SERVER_SETTINGS,
     ...raw,
   };
+  if (!merged.serverName || merged.serverName.trim().toUpperCase() === 'INFERNO SMP') {
+    merged.serverName = DEFAULT_SERVER_SETTINGS.serverName;
+  }
   if (!merged.serverIp || merged.serverIp === 'play.infernosmp.uz') {
     merged.serverIp = DEFAULT_SERVER_SETTINGS.serverIp;
   }

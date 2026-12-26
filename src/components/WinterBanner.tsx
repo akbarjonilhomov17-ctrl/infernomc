@@ -68,7 +68,7 @@ export function WinterBanner() {
             </h2>
             <p className="mt-0.5 text-xs sm:text-sm text-sky-100/70">
               {timeLeft.arrived
-                ? 'INFERNO SMP jamoasi sizga yangi yilda yorqin g\'alabalar tilaydi.'
+                ? 'INFERNO MC jamoasi sizga yangi yilda yorqin g\'alabalar tilaydi.'
                 : 'Qor va bayram bezaklarini istalgan payt Kabinet bo\'limidan yoqib yoki o\'chirib qo\'yishingiz mumkin.'}
             </p>
           </div>

@@ -313,13 +313,13 @@ function AppContent() {
           {page === 'admin' && adminUnlocked && <AdminPanelView />}
         </main>
 
-        {page !== 'admin' && <YouTubeSection />}
+        {page === 'home' && <YouTubeSection />}
 
         {/* Glassmorphic Footer with YouTube + Telegram + Support button */}
         <footer className="mt-12 border-t border-white/12 bg-[#08090d]/55 backdrop-blur-xl">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/65">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-              <span className="font-display font-bold text-white">INFERNO SMP</span>
+              <span className="font-display font-bold text-white">INFERNO MC</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono">{settings.serverIp}</span>
               <span aria-hidden="true">·</span>

@@ -52,7 +52,7 @@ export function Header({
           onClick={() => handleNav('home')}
           className="font-display text-lg font-extrabold tracking-tight text-white hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          INFERNO SMP
+          INFERNO MC
         </button>
 
         {/* Zone 2: Clean single-line typography nav links */}

@@ -35,7 +35,7 @@ export function SupportModal({ open, onClose }: SupportModalProps) {
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const cleanSubject = subject.trim() || 'INFERNO SMP yordam / shikoyat';
+    const cleanSubject = subject.trim() || 'INFERNO MC yordam / shikoyat';
     const cleanMessage = message.trim();
 
     if (!cleanMessage) {

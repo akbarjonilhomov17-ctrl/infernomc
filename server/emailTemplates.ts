@@ -42,7 +42,7 @@ function wrapEmailLayout(params: {
           <tr>
             <td style="padding:32px 32px 8px 32px;text-align:center;">
               <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:#f59e0b;">${eyebrow}</p>
-              <h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:1.2px;color:#ffffff;">INFERNO <span style="color:#fbbf24;">SMP</span></h1>
+              <h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:1.2px;color:#ffffff;">INFERNO <span style="color:#fbbf24;">MC</span></h1>
             </td>
           </tr>
           <tr>
@@ -59,7 +59,7 @@ function wrapEmailLayout(params: {
                 Rasmiy Telegram: <a href="${TELEGRAM_URL}" style="color:#fbbf24;text-decoration:none;font-weight:600;">t.me/inferno_studio_uz</a>
               </p>
               <p style="margin:0;font-size:11px;color:#71717a;line-height:1.5;">
-                Bu avtomatik xavfsizlik xati INFERNO SMP saytidan yuborildi. Iltimos, unga javob bermang.
+                Bu avtomatik xavfsizlik xati INFERNO MC saytidan yuborildi. Iltimos, unga javob bermang.
               </p>
             </td>
           </tr>
@@ -80,13 +80,13 @@ export function buildVerificationCodeEmail(params: {
   const safeCode = escapeHtml(params.code);
   const mins = Number.isFinite(params.expiresMinutes) ? Math.max(1, Math.round(params.expiresMinutes)) : 10;
 
-  const subject = 'INFERNO SMP — 6 xonali tasdiqlash kodi';
+  const subject = 'INFERNO MC — 6 xonali tasdiqlash kodi';
   const bodyHtml = `
     <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#f5f3ef;">
       Salom, <strong style="color:#ffffff;">${safeName}</strong>!
     </p>
     <p style="margin:0 0 24px 0;font-size:14px;line-height:1.65;color:#d4d4d8;">
-      INFERNO SMP hisobingizdagi Gmail manzilini tasdiqlash uchun quyidagi bir martalik <strong style="color:#fbbf24;">6 xonali kodni</strong> saytdagi Kabinet bo'limiga kiriting:
+      INFERNO MC hisobingizdagi Gmail manzilini tasdiqlash uchun quyidagi bir martalik <strong style="color:#fbbf24;">6 xonali kodni</strong> saytdagi Kabinet bo'limiga kiriting:
     </p>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 22px 0;">
       <tr>
@@ -110,14 +110,14 @@ export function buildVerificationCodeEmail(params: {
   `;
 
   const html = wrapEmailLayout({
-    preheader: `INFERNO SMP tasdiqlash kodingiz ${mins} daqiqa amal qiladi.`,
+    preheader: `INFERNO MC tasdiqlash kodingiz ${mins} daqiqa amal qiladi.`,
     eyebrow: 'Xavfsizlik · Tasdiqlash kodi',
-    heading: 'INFERNO SMP — Tasdiqlash kodi',
+    heading: 'INFERNO MC — Tasdiqlash kodi',
     bodyHtml,
   });
 
   const text = [
-    'INFERNO SMP — 6 xonali tasdiqlash kodi',
+    'INFERNO MC — 6 xonali tasdiqlash kodi',
     '',
     `Salom, ${params.nickname.trim() || "o'yinchi"}!`,
     '',
@@ -138,7 +138,7 @@ export function buildPasswordResetEmail(params: {
   const safeName = escapeHtml((params.nickname || '').trim() || "o'yinchi");
   const safeEmail = escapeHtml(params.email);
 
-  const subject = "INFERNO SMP — Parolni tiklash bo'yicha xat";
+  const subject = "INFERNO MC — Parolni tiklash bo'yicha xat";
   const bodyHtml = `
     <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#f5f3ef;">
       Salom, <strong style="color:#ffffff;">${safeName}</strong>!
@@ -170,14 +170,14 @@ export function buildPasswordResetEmail(params: {
   `;
 
   const html = wrapEmailLayout({
-    preheader: "INFERNO SMP parolni tiklash bo'yicha yo'riqnoma.",
+    preheader: "INFERNO MC parolni tiklash bo'yicha yo'riqnoma.",
     eyebrow: 'Xavfsizlik · Parolni tiklash',
-    heading: 'INFERNO SMP — Parolni tiklash',
+    heading: 'INFERNO MC — Parolni tiklash',
     bodyHtml,
   });
 
   const text = [
-    "INFERNO SMP — Parolni tiklash bo'yicha xat",
+    "INFERNO MC — Parolni tiklash bo'yicha xat",
     '',
     `Salom, ${(params.nickname || '').trim() || "o'yinchi"}!`,
     '',

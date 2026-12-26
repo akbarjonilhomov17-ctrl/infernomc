@@ -641,7 +641,7 @@ export function AdminPanelView() {
     setNotice(null);
     try {
       await setDoc(doc(db, 'settings', 'server'), {
-        serverName: formSettings.serverName.trim().slice(0, 60) || 'INFERNO SMP',
+        serverName: formSettings.serverName.trim().slice(0, 60) || 'INFERNO MC',
         serverIp: formSettings.serverIp.trim().slice(0, 100) || 'inferno.beast.uz',
         serverPort: formSettings.serverPort.trim().slice(0, 16) || '25565',
         serverVersion: formSettings.serverVersion.trim().slice(0, 40) || '1.12 - 26.2',

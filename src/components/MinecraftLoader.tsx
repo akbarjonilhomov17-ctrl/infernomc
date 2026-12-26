@@ -73,17 +73,17 @@ export function MinecraftLoader({ ready, onFinish }: MinecraftLoaderProps) {
       />
 
       <div className="relative z-10 flex flex-col items-center px-6 max-w-md w-full">
-        {/* Official INFERNO SMP logo */}
+        {/* Official INFERNO MC logo */}
         <div className="mb-8 w-40 h-40 sm:w-44 sm:h-44 rounded-3xl overflow-hidden shadow-[0_20px_60px_rgba(245,158,11,0.35)] border-2 border-amber-400/50 bg-[#fbbf24]">
           <img
             src={ASSETS.logo}
-            alt="INFERNO SMP"
+            alt="INFERNO MC"
             referrerPolicy="no-referrer"
             className="w-full h-full block object-cover"
           />
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white mb-6">
-          INFERNO SMP
+          INFERNO MC
         </h1>
 
         {/* Minecraft-style block progress track */}

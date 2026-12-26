@@ -13,7 +13,7 @@ interface CaseSpinModalProps {
   onClose: () => void;
 }
 
-const CARD_WIDTH = 132;
+const CARD_WIDTH = 152;
 const CARD_GAP = 12;
 const STEP_PX = CARD_WIDTH + CARD_GAP;
 const REEL_LENGTH = 38;
