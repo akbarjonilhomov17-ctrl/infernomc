@@ -37,7 +37,7 @@ export const CASE_TIERS: Record<CaseTier, CaseTierMeta> = {
   ace: {
     tier: 'ace',
     name: 'ACE Case',
-    price: 2500,
+    price: 5000,
     rangeLabel: '$100,000 – $300,000',
     accent: '#a855f7',
     image: ASSETS.caseAce,
@@ -47,7 +47,7 @@ export const CASE_TIERS: Record<CaseTier, CaseTierMeta> = {
   legend: {
     tier: 'legend',
     name: 'LEGEND Case',
-    price: 6000,
+    price: 10000,
     rangeLabel: '$400,000 – $1,000,000',
     accent: '#f59e0b',
     image: ASSETS.caseLegend,
@@ -57,7 +57,7 @@ export const CASE_TIERS: Record<CaseTier, CaseTierMeta> = {
   duke: {
     tier: 'duke',
     name: 'DUKE Case',
-    price: 10000,
+    price: 15000,
     rangeLabel: '$1,200,000 – $3,000,000',
     accent: '#f43f5e',
     image: ASSETS.caseDuke,
@@ -279,7 +279,7 @@ export const STORE_CATALOG: CatalogItem[] = [
     name: 'ACE Case',
     subtitle: 'Boshlang\'ich promo case · $100,000 – $300,000',
     category: 'case',
-    price: 2500,
+    price: 5000,
     perks: [
       'Kabinetda spin orqali ochiladi',
       'Ichida $100,000 dan $300,000 gacha 1 ta promo kod',
@@ -297,7 +297,7 @@ export const STORE_CATALOG: CatalogItem[] = [
     name: 'LEGEND Case',
     subtitle: 'O\'rtacha promo case · $400,000 – $1,000,000',
     category: 'case',
-    price: 6000,
+    price: 10000,
     perks: [
       'Kabinetda spin orqali ochiladi',
       'Ichida $400,000 dan $1,000,000 gacha 1 ta promo kod',
@@ -316,7 +316,7 @@ export const STORE_CATALOG: CatalogItem[] = [
     name: 'DUKE Case',
     subtitle: 'Eng qimmat promo case · $1,200,000 – $3,000,000',
     category: 'case',
-    price: 10000,
+    price: 15000,
     perks: [
       'Kabinetda spin orqali ochiladi',
       'Ichida $1,200,000 dan $3,000,000 gacha 1 ta promo kod',
