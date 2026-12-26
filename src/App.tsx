@@ -164,6 +164,7 @@ function AppContent() {
             grantAmount: item.grantAmount,
             rankValue: item.rankValue,
             keyType: item.keyType,
+            caseTier: item.caseTier,
             bonusShards: item.bonusShards,
           },
         ];
@@ -189,6 +190,7 @@ function AppContent() {
           grantAmount: item.grantAmount,
           rankValue: item.rankValue,
           keyType: item.keyType,
+          caseTier: item.caseTier,
           bonusShards: item.bonusShards,
         },
       ];

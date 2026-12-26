@@ -13,6 +13,7 @@ interface StoreViewProps {
 
 const CATEGORIES: { id: 'all' | ItemCategory; label: string }[] = [
   { id: 'all', label: 'Barchasi' },
+  { id: 'case', label: 'Caselar' },
   { id: 'rank', label: 'Ranklar' },
   { id: 'key', label: 'Kalitlar' },
   { id: 'shards', label: 'Shardslar' },
@@ -78,6 +79,8 @@ export function StoreView({ onAddToCart, onQuickBuy, cartCount, onOpenCart }: St
                 <span>
                   {item.category === 'rank'
                     ? 'Rank · 30 kunlik'
+                    : item.category === 'case'
+                    ? 'Promo Case'
                     : item.category === 'key'
                     ? 'Sandiq kaliti'
                     : 'Valyuta to\'plami'}

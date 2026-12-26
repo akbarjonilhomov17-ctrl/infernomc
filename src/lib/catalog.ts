@@ -1,4 +1,4 @@
-import { BgPreset, CatalogItem, ServerSettings } from '../types';
+import { BgPreset, CaseTier, CatalogItem, ServerSettings } from '../types';
 
 export const ASSETS = {
   logo: '/assets/aistudio/image_949f3f09.png',
@@ -17,6 +17,53 @@ export const ASSETS = {
   shardsSmall: '/src/assets/images/shards_small_mc_1798131385512.jpg',
   shardsMedium: '/src/assets/images/shards_crystal_pack_1798130234815.jpg',
   shardsMega: '/src/assets/images/shards_mega_mc_1798131384718.jpg',
+  caseAce: '/src/assets/images/case_ace_mc_1798304883772.jpg',
+  caseLegend: '/src/assets/images/case_legend_mc_1798304883975.jpg',
+  caseDuke: '/src/assets/images/case_duke_mc_1798304883613.jpg',
+};
+
+export interface CaseTierMeta {
+  tier: CaseTier;
+  name: string;
+  price: number;
+  rangeLabel: string;
+  accent: string;
+  image: string;
+  rewards: string[];
+  field: 'casesAce' | 'casesLegend' | 'casesDuke';
+}
+
+export const CASE_TIERS: Record<CaseTier, CaseTierMeta> = {
+  ace: {
+    tier: 'ace',
+    name: 'ACE Case',
+    price: 2500,
+    rangeLabel: '$10,000 – $30,000',
+    accent: '#a855f7',
+    image: ASSETS.caseAce,
+    rewards: ['$10,000', '$15,000', '$20,000', '$25,000', '$30,000'],
+    field: 'casesAce',
+  },
+  legend: {
+    tier: 'legend',
+    name: 'LEGEND Case',
+    price: 6000,
+    rangeLabel: '$35,000 – $55,000',
+    accent: '#f59e0b',
+    image: ASSETS.caseLegend,
+    rewards: ['$35,000', '$40,000', '$45,000', '$50,000', '$55,000'],
+    field: 'casesLegend',
+  },
+  duke: {
+    tier: 'duke',
+    name: 'DUKE Case',
+    price: 10000,
+    rangeLabel: '$60,000 – $100,000',
+    accent: '#f43f5e',
+    image: ASSETS.caseDuke,
+    rewards: ['$60,000', '$65,000', '$70,000', '$80,000', '$100,000'],
+    field: 'casesDuke',
+  },
 };
 
 export const OFFICIAL_TELEGRAM_URL = 'https://t.me/inferno_studio_uz';
@@ -226,6 +273,62 @@ export const STORE_CATALOG: CatalogItem[] = [
     accent: '#fbbf24',
     grantType: 'shards',
     grantAmount: 100000,
+  },
+  {
+    id: 'case_ace',
+    name: 'ACE Case',
+    subtitle: 'Boshlang\'ich promo case · $10,000 – $30,000',
+    category: 'case',
+    price: 2500,
+    perks: [
+      'Kabinetda spin orqali ochiladi',
+      'Ichida $10,000 dan $30,000 gacha 1 ta promo kod',
+      'Har bir promo kod faqat 1 marta ishlatiladi',
+      'Serverda /promo [kod] bilan sovg\'ani oling',
+    ],
+    image: ASSETS.caseAce,
+    accent: '#a855f7',
+    grantType: 'case',
+    grantAmount: 1,
+    caseTier: 'ace',
+  },
+  {
+    id: 'case_legend',
+    name: 'LEGEND Case',
+    subtitle: 'O\'rtacha promo case · $35,000 – $55,000',
+    category: 'case',
+    price: 6000,
+    perks: [
+      'Kabinetda spin orqali ochiladi',
+      'Ichida $35,000 dan $55,000 gacha 1 ta promo kod',
+      'Har bir promo kod faqat 1 marta ishlatiladi',
+      'Serverda /promo [kod] bilan sovg\'ani oling',
+    ],
+    image: ASSETS.caseLegend,
+    accent: '#f59e0b',
+    grantType: 'case',
+    grantAmount: 1,
+    caseTier: 'legend',
+    featured: true,
+  },
+  {
+    id: 'case_duke',
+    name: 'DUKE Case',
+    subtitle: 'Eng qimmat promo case · $60,000 – $100,000',
+    category: 'case',
+    price: 10000,
+    perks: [
+      'Kabinetda spin orqali ochiladi',
+      'Ichida $60,000 dan $100,000 gacha 1 ta promo kod',
+      'Eng katta mukofot: $100,000 promo kod!',
+      'Serverda /promo [kod] bilan sovg\'ani oling',
+    ],
+    image: ASSETS.caseDuke,
+    accent: '#f43f5e',
+    grantType: 'case',
+    grantAmount: 1,
+    caseTier: 'duke',
+    featured: true,
   },
 ];
 

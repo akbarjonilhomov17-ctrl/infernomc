@@ -58,8 +58,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'nickname', 'avatarUrl', 'rank', 'shards',
           'keysGold', 'keysPrime', 'keysCrimson', 'keysAmetis',
-          'totalKeys', 'totalSpent', 'ordersCount', 'bgPreset',
-          'createdAt', 'updatedAt'
+          'totalKeys', 'totalSpent', 'ordersCount',
+          'casesAce', 'casesLegend', 'casesDuke',
+          'bgPreset', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == pathUid && isValidId(data.uid)
         && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
@@ -73,6 +74,9 @@ service cloud.firestore {
         && data.totalKeys is number && data.totalKeys >= 0 && data.totalKeys <= 400000
         && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 1000000000
         && data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 100000
+        && (!('casesAce' in data) || (data.casesAce is number && data.casesAce >= 0 && data.casesAce <= 10000))
+        && (!('casesLegend' in data) || (data.casesLegend is number && data.casesLegend >= 0 && data.casesLegend <= 10000))
+        && (!('casesDuke' in data) || (data.casesDuke is number && data.casesDuke >= 0 && data.casesDuke <= 10000))
         && data.bgPreset is string && data.bgPreset in ['winter', 'netherite', 'diamond', 'emerald', 'gold', 'inferno', 'nether', 'bastion', 'amethyst', 'depths', 'end', 'obsidian', 'custom']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -114,7 +118,7 @@ service cloud.firestore {
         && data.userId is string && isValidId(data.userId)
         && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
         && data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 300
-        && data.itemType is string && data.itemType in ['rank', 'key', 'shards', 'mixed']
+        && data.itemType is string && data.itemType in ['rank', 'key', 'shards', 'case', 'mixed']
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 15 && data.items[0] is map
         && data.totalPrice is number && data.totalPrice > 0 && data.totalPrice <= 100000000
         && data.status is string && data.status in ['pending', 'approved', 'fake', 'rejected']
@@ -179,6 +183,9 @@ service cloud.firestore {
         && incoming().totalKeys == 0
         && incoming().totalSpent == 0
         && incoming().ordersCount == 0
+        && (!('casesAce' in incoming()) || incoming().casesAce == 0)
+        && (!('casesLegend' in incoming()) || incoming().casesLegend == 0)
+        && (!('casesDuke' in incoming()) || incoming().casesDuke == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn()
@@ -192,7 +199,24 @@ service cloud.firestore {
           isAdmin()
           || (
             isOwner(uid)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'avatarUrl', 'bgPreset', 'updatedAt'])
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'avatarUrl', 'bgPreset', 'updatedAt'])
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['casesAce', 'updatedAt'])
+                && incoming().casesAce == existing().get('casesAce', 0) - 1
+                && incoming().casesAce >= 0
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['casesLegend', 'updatedAt'])
+                && incoming().casesLegend == existing().get('casesLegend', 0) - 1
+                && incoming().casesLegend >= 0
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['casesDuke', 'updatedAt'])
+                && incoming().casesDuke == existing().get('casesDuke', 0) - 1
+                && incoming().casesDuke >= 0
+              )
+            )
           )
         );
       allow delete: if isValidId(uid) && isAdmin();
@@ -395,6 +419,126 @@ service cloud.firestore {
       allow delete: if isValidId(usernameKey)
         && isSignedIn()
         && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Case pool pointer metadata (tracks next shuffled slot per tier without exposing codes)
+    match /case_meta/{tier} {
+      allow get, list: if isSignedIn() && tier in ['ace', 'legend', 'duke'];
+      allow create: if isAdmin()
+        && tier in ['ace', 'legend', 'duke']
+        && incoming().keys().hasAll(['tier', 'nextIndex', 'total', 'updatedAt'])
+        && incoming().keys().hasOnly(['tier', 'nextIndex', 'total', 'updatedAt'])
+        && incoming().tier == tier
+        && incoming().nextIndex is number && incoming().nextIndex >= 0
+        && incoming().total is number && incoming().total >= 0 && incoming().total <= 500
+        && incoming().updatedAt == request.time;
+      allow update: if tier in ['ace', 'legend', 'duke'] && (
+        isAdmin()
+        || (
+          isSignedIn()
+          && incoming().keys().hasAll(['tier', 'nextIndex', 'total', 'updatedAt'])
+          && incoming().keys().hasOnly(['tier', 'nextIndex', 'total', 'updatedAt'])
+          && incoming().tier == existing().tier
+          && incoming().total == existing().total
+          && incoming().nextIndex == existing().nextIndex + 1
+          && incoming().nextIndex <= existing().total
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Single-use promo code pool (NO list access for regular users; atomic claim requires deducting 1 case)
+    match /case_promos/{slotId} {
+      allow list: if isAdmin();
+      allow get: if isValidId(slotId) && isSignedIn() && (
+        isAdmin()
+        || existing().status == 'available'
+        || existing().claimedBy == request.auth.uid
+      );
+      allow create: if isValidId(slotId)
+        && isAdmin()
+        && incoming().keys().hasAll([
+          'slotId', 'tier', 'group', 'rewardAmount', 'rewardLabel',
+          'code', 'status', 'claimedBy', 'claimedAt', 'expiresAtMs'
+        ])
+        && incoming().keys().hasOnly([
+          'slotId', 'tier', 'group', 'rewardAmount', 'rewardLabel',
+          'code', 'status', 'claimedBy', 'claimedAt', 'expiresAtMs'
+        ])
+        && incoming().slotId == slotId
+        && incoming().tier in ['ace', 'legend', 'duke']
+        && incoming().status == 'available';
+      allow update: if isValidId(slotId) && (
+        isAdmin()
+        || (
+          isSignedIn()
+          && existing().status == 'available'
+          && incoming().keys().hasAll([
+            'slotId', 'tier', 'group', 'rewardAmount', 'rewardLabel',
+            'code', 'status', 'claimedBy', 'claimedAt', 'expiresAtMs'
+          ])
+          && incoming().keys().hasOnly([
+            'slotId', 'tier', 'group', 'rewardAmount', 'rewardLabel',
+            'code', 'status', 'claimedBy', 'claimedAt', 'expiresAtMs'
+          ])
+          && incoming().slotId == existing().slotId
+          && incoming().tier == existing().tier
+          && incoming().group == existing().group
+          && incoming().rewardAmount == existing().rewardAmount
+          && incoming().rewardLabel == existing().rewardLabel
+          && incoming().code == existing().code
+          && incoming().status == 'claimed'
+          && incoming().claimedBy == request.auth.uid
+          && incoming().claimedAt == request.time
+          && incoming().expiresAtMs is number && incoming().expiresAtMs > 0
+          && (
+            (
+              existing().tier == 'ace'
+              && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.casesAce
+                == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('casesAce', 0) - 1
+            )
+            || (
+              existing().tier == 'legend'
+              && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.casesLegend
+                == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('casesLegend', 0) - 1
+            )
+            || (
+              existing().tier == 'duke'
+              && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.casesDuke
+                == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('casesDuke', 0) - 1
+            )
+          )
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Won user promo codes (strictly owner-or-admin readable; 1:1 verified against claimed case_promos slot)
+    match /user_promos/{promoId} {
+      allow get: if isValidId(promoId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isValidId(promoId)
+        && isSignedIn()
+        && incoming().keys().hasAll([
+          'promoId', 'userId', 'tier', 'caseName', 'code',
+          'rewardAmount', 'rewardLabel', 'claimedAt', 'expiresAtMs'
+        ])
+        && incoming().keys().hasOnly([
+          'promoId', 'userId', 'tier', 'caseName', 'code',
+          'rewardAmount', 'rewardLabel', 'claimedAt', 'expiresAtMs'
+        ])
+        && incoming().promoId == promoId
+        && incoming().userId == request.auth.uid
+        && incoming().tier in ['ace', 'legend', 'duke']
+        && incoming().claimedAt == request.time
+        && incoming().expiresAtMs is number && incoming().expiresAtMs > 0
+        && getAfter(/databases/$(database)/documents/case_promos/$(promoId)).data.status == 'claimed'
+        && getAfter(/databases/$(database)/documents/case_promos/$(promoId)).data.claimedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/case_promos/$(promoId)).data.code == incoming().code
+        && getAfter(/databases/$(database)/documents/case_promos/$(promoId)).data.rewardAmount == incoming().rewardAmount;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
   }
 }

@@ -129,6 +129,7 @@ export function CheckoutModal({
       grantAmount: item.grantAmount,
       rankValue: item.rankValue || '',
       keyType: item.keyType || '',
+      caseTier: item.caseTier || '',
       bonusShards: item.bonusShards || 0,
     }));
 

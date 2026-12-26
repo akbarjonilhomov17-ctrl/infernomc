@@ -53,6 +53,7 @@ import {
   verifyAdminSecret,
 } from '../lib/adminSecret';
 import { BgPreset, CartItem, PlayerProfile, StoreOrder } from '../types';
+import { CasesAndPromosSection } from './CasesAndPromosSection';
 
 interface ProfileViewProps {
   onOpenAuth: () => void;
@@ -838,6 +839,13 @@ export function ProfileView({
           </p>
         </div>
       </div>
+
+      {/* CASELAR & PROMOCODELAR (Kabinet) */}
+      <CasesAndPromosSection
+        userId={user.uid}
+        profile={profile}
+        onGoToStore={onGoToStore}
+      />
 
       {/* SAVAT (Saved Cart Section) */}
       <section className="glass-panel rounded-2xl overflow-hidden">

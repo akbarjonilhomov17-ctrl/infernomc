@@ -3,7 +3,8 @@ export type BgPreset = 'winter' | 'netherite' | 'diamond' | 'emerald' | 'gold';
 export type RankingCategory = 'kill' | 'death' | 'money' | 'playtime';
 export type OrderStatus = 'pending' | 'approved' | 'fake' | 'rejected';
 export type ServerStatus = 'online' | 'maintenance' | 'offline';
-export type ItemCategory = 'rank' | 'key' | 'shards';
+export type ItemCategory = 'rank' | 'key' | 'shards' | 'case';
+export type CaseTier = 'ace' | 'legend' | 'duke';
 export type AppPage = 'home' | 'store' | 'leaderboard' | 'profile' | 'admin';
 
 export interface ServerRankingEntry {
@@ -68,6 +69,9 @@ export interface PlayerProfile {
   totalKeys: number;
   totalSpent: number;
   ordersCount: number;
+  casesAce?: number;
+  casesLegend?: number;
+  casesDuke?: number;
   bgPreset: BgPreset | 'custom';
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -91,10 +95,11 @@ export interface CatalogItem {
   image: string;
   visualKey?: 'shards_5k' | 'shards_50k';
   accent: string;
-  grantType: 'rank' | 'key' | 'shards';
+  grantType: 'rank' | 'key' | 'shards' | 'case';
   grantAmount: number;
   rankValue?: RankType;
   keyType?: 'gold' | 'prime' | 'crimson' | 'ametis';
+  caseTier?: CaseTier;
   bonusShards?: number;
   featured?: boolean;
 }
@@ -105,10 +110,11 @@ export interface CartItem {
   category: ItemCategory;
   unitPrice: number;
   qty: number;
-  grantType: 'rank' | 'key' | 'shards';
+  grantType: 'rank' | 'key' | 'shards' | 'case';
   grantAmount: number;
   rankValue?: RankType;
   keyType?: 'gold' | 'prime' | 'crimson' | 'ametis';
+  caseTier?: CaseTier;
   bonusShards?: number;
 }
 
@@ -118,10 +124,11 @@ export interface OrderItemPayload {
   category: ItemCategory;
   unitPrice: number;
   qty: number;
-  grantType: 'rank' | 'key' | 'shards';
+  grantType: 'rank' | 'key' | 'shards' | 'case';
   grantAmount: number;
   rankValue: string;
   keyType: string;
+  caseTier?: string;
   bonusShards: number;
 }
 
@@ -130,7 +137,7 @@ export interface StoreOrder {
   userId: string;
   nickname: string;
   itemsSummary: string;
-  itemType: 'rank' | 'key' | 'shards' | 'mixed';
+  itemType: 'rank' | 'key' | 'shards' | 'case' | 'mixed';
   items: OrderItemPayload[];
   totalPrice: number;
   status: OrderStatus;
@@ -161,4 +168,23 @@ export interface ServerSettings {
   telegramUrl: string;
   discordUrl: string;
   updatedAt?: unknown;
+}
+
+export interface CaseMetaDoc {
+  tier: CaseTier;
+  nextIndex: number;
+  total: number;
+  updatedAt?: unknown;
+}
+
+export interface UserPromoDoc {
+  promoId: string;
+  userId: string;
+  tier: CaseTier;
+  caseName: string;
+  code: string;
+  rewardAmount: number;
+  rewardLabel: string;
+  claimedAt?: unknown;
+  expiresAtMs: number;
 }

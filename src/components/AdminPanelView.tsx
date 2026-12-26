@@ -43,8 +43,9 @@ import {
   StoreOrder,
   SupportMessage,
 } from '../types';
+import { AdminCasesTab } from './AdminCasesTab';
 
-type AdminTab = 'orders' | 'users' | 'support' | 'settings';
+type AdminTab = 'orders' | 'cases' | 'users' | 'support' | 'settings';
 
 function buildMcCommands(order: StoreOrder): string[] {
   const cmds: string[] = [];
@@ -101,6 +102,9 @@ export function AdminPanelView() {
   const [editPrime, setEditPrime] = useState(0);
   const [editCrimson, setEditCrimson] = useState(0);
   const [editAmetis, setEditAmetis] = useState(0);
+  const [editCasesAce, setEditCasesAce] = useState(0);
+  const [editCasesLegend, setEditCasesLegend] = useState(0);
+  const [editCasesDuke, setEditCasesDuke] = useState(0);
 
   // Delete user confirmation modal
   const [deletingUser, setDeletingUser] = useState<(PlayerProfile & { email?: string }) | null>(null);
@@ -406,6 +410,9 @@ export function AdminPanelView() {
         let addPrime = 0;
         let addCrimson = 0;
         let addAmetis = 0;
+        let addCasesAce = 0;
+        let addCasesLegend = 0;
+        let addCasesDuke = 0;
 
         for (const item of order.items) {
           const qty = Math.max(1, item.qty || 1);
@@ -422,6 +429,11 @@ export function AdminPanelView() {
             if (item.keyType === 'prime') addPrime += kQty;
             if (item.keyType === 'crimson') addCrimson += kQty;
             if (item.keyType === 'ametis') addAmetis += kQty;
+          } else if (item.grantType === 'case') {
+            const cQty = Math.max(1, item.grantAmount || 1) * qty;
+            if (item.caseTier === 'ace' || item.id === 'case_ace') addCasesAce += cQty;
+            if (item.caseTier === 'legend' || item.id === 'case_legend') addCasesLegend += cQty;
+            if (item.caseTier === 'duke' || item.id === 'case_duke') addCasesDuke += cQty;
           }
         }
 
@@ -429,6 +441,9 @@ export function AdminPanelView() {
         const nextPrime = (current.keysPrime || 0) + addPrime;
         const nextCrimson = (current.keysCrimson || 0) + addCrimson;
         const nextAmetis = (current.keysAmetis || 0) + addAmetis;
+        const nextCasesAce = (current.casesAce || 0) + addCasesAce;
+        const nextCasesLegend = (current.casesLegend || 0) + addCasesLegend;
+        const nextCasesDuke = (current.casesDuke || 0) + addCasesDuke;
 
         const batch = writeBatch(db);
         batch.update(doc(db, 'orders', order.orderId), {
@@ -445,6 +460,9 @@ export function AdminPanelView() {
           keysCrimson: nextCrimson,
           keysAmetis: nextAmetis,
           totalKeys: nextGold + nextPrime + nextCrimson + nextAmetis,
+          casesAce: nextCasesAce,
+          casesLegend: nextCasesLegend,
+          casesDuke: nextCasesDuke,
           totalSpent: (current.totalSpent || 0) + order.totalPrice,
           ordersCount: (current.ordersCount || 0) + 1,
           updatedAt: serverTimestamp(),
@@ -497,6 +515,9 @@ export function AdminPanelView() {
     setEditPrime(p.keysPrime || 0);
     setEditCrimson(p.keysCrimson || 0);
     setEditAmetis(p.keysAmetis || 0);
+    setEditCasesAce(p.casesAce || 0);
+    setEditCasesLegend(p.casesLegend || 0);
+    setEditCasesDuke(p.casesDuke || 0);
   };
 
   const handleSaveUserEdit = async (e: React.FormEvent) => {
@@ -516,6 +537,9 @@ export function AdminPanelView() {
         keysCrimson: crimson,
         keysAmetis: ametis,
         totalKeys: gold + prime + crimson + ametis,
+        casesAce: Math.max(0, Math.round(editCasesAce)),
+        casesLegend: Math.max(0, Math.round(editCasesLegend)),
+        casesDuke: Math.max(0, Math.round(editCasesDuke)),
         updatedAt: serverTimestamp(),
       });
       setNotice({ type: 'ok', text: `${editingUser.nickname} ma'lumotlari yangilandi.` });
@@ -706,6 +730,14 @@ export function AdminPanelView() {
             Buyurtmalar ({pendingCount})
           </button>
           <button
+            onClick={() => setTab('cases')}
+            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              tab === 'cases' ? 'bg-amber-500 text-[#0b0c10]' : 'text-white/70 hover:text-white'
+            }`}
+          >
+            Caselar (150)
+          </button>
+          <button
             onClick={() => setTab('users')}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               tab === 'users' ? 'bg-amber-500 text-[#0b0c10]' : 'text-white/70 hover:text-white'
@@ -743,6 +775,9 @@ export function AdminPanelView() {
           {notice.text}
         </div>
       )}
+
+      {/* CASES / PROMO POOL TAB */}
+      {tab === 'cases' && isAdmin && <AdminCasesTab />}
 
       {/* ORDERS TAB */}
       {tab === 'orders' && (
@@ -1388,6 +1423,36 @@ export function AdminPanelView() {
                   min={0}
                   value={editAmetis}
                   onChange={(e) => setEditAmetis(Number(e.target.value))}
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm font-mono text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-xs text-purple-300 mb-1">ACE Case</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={editCasesAce}
+                  onChange={(e) => setEditCasesAce(Number(e.target.value))}
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm font-mono text-white"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-xs text-amber-300 mb-1">LEGEND Case</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={editCasesLegend}
+                  onChange={(e) => setEditCasesLegend(Number(e.target.value))}
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm font-mono text-white"
+                />
+              </label>
+              <label className="block col-span-2">
+                <span className="block text-xs text-rose-300 mb-1">DUKE Case</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={editCasesDuke}
+                  onChange={(e) => setEditCasesDuke(Number(e.target.value))}
                   className="glass-input w-full rounded-xl px-3.5 py-2 text-sm font-mono text-white"
                 />
               </label>
