@@ -424,13 +424,13 @@ service cloud.firestore {
     // Case pool pointer metadata (tracks next shuffled slot per tier without exposing codes)
     match /case_meta/{tier} {
       allow get, list: if isSignedIn() && tier in ['ace', 'legend', 'duke'];
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || isAdminEligibleEmail())
         && tier in ['ace', 'legend', 'duke']
         && incoming().keys().hasAll(['tier', 'nextIndex', 'total', 'updatedAt'])
         && incoming().keys().hasOnly(['tier', 'nextIndex', 'total', 'updatedAt'])
         && incoming().tier == tier
-        && incoming().nextIndex is number && incoming().nextIndex >= 0
-        && incoming().total is number && incoming().total >= 0 && incoming().total <= 500
+        && incoming().nextIndex is number && incoming().nextIndex == 0
+        && incoming().total is number && incoming().total > 0 && incoming().total <= 500
         && incoming().updatedAt == request.time;
       allow update: if tier in ['ace', 'legend', 'duke'] && (
         isAdmin()
@@ -457,7 +457,7 @@ service cloud.firestore {
         || existing().claimedBy == request.auth.uid
       );
       allow create: if isValidId(slotId)
-        && isAdmin()
+        && (isAdmin() || isAdminEligibleEmail())
         && incoming().keys().hasAll([
           'slotId', 'tier', 'group', 'rewardAmount', 'rewardLabel',
           'code', 'status', 'claimedBy', 'claimedAt', 'expiresAtMs'

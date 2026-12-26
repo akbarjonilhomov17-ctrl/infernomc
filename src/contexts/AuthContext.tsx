@@ -476,6 +476,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [authReady, user?.uid, isAdmin, profile]);
 
+  // Automatically initialize the 150 single-use case promo codes in Firestore if missing
+  useEffect(() => {
+    if (!authReady || !user?.uid || (!isAdmin && !isAdminEligible)) return;
+    void import('../lib/casePool')
+      .then((m) => m.ensureCasePoolSeeded(false))
+      .catch((err) => {
+        console.warn('Case pool auto-seed warning:', err);
+      });
+  }, [authReady, user?.uid, isAdmin, isAdminEligible]);
+
   const ensureAuthPersistence = useCallback(async () => {
     try {
       await setPersistence(auth, browserLocalPersistence);

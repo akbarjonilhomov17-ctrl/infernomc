@@ -3,6 +3,8 @@ import { Check, Copy, Gift, Lock, Sparkles, X, AlertCircle } from 'lucide-react'
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { CASE_TIERS } from '../lib/catalog';
+import { ensureCasePoolSeeded } from '../lib/casePool';
+import { useAuth } from '../contexts/AuthContext';
 import { CaseMetaDoc, CaseTier, PlayerProfile, UserPromoDoc } from '../types';
 
 interface CaseSpinModalProps {
@@ -23,6 +25,7 @@ function formatUsd(amount: number): string {
 }
 
 export function CaseSpinModal({ tier, userId, onClose }: CaseSpinModalProps) {
+  const { isAdmin, isAdminEligible } = useAuth();
   const [phase, setPhase] = useState<'ready' | 'spinning' | 'won' | 'error'>('ready');
   const [wonPromo, setWonPromo] = useState<UserPromoDoc | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -68,6 +71,11 @@ export function CaseSpinModal({ tier, userId, onClose }: CaseSpinModalProps) {
     setTranslateX(0);
 
     try {
+      // Auto-initialize the 150-code pool if an admin opens before initial seed ran
+      if (isAdmin || isAdminEligible) {
+        await ensureCasePoolSeeded(false);
+      }
+
       const result = await runTransaction(db, async (tx) => {
         const profRef = doc(db, 'profiles', userId);
         const metaRef = doc(db, 'case_meta', tier);
