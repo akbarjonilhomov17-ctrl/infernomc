@@ -73,7 +73,7 @@ service cloud.firestore {
         && data.totalKeys is number && data.totalKeys >= 0 && data.totalKeys <= 400000
         && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 1000000000
         && data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 100000
-        && data.bgPreset is string && data.bgPreset in ['netherite', 'diamond', 'emerald', 'gold', 'inferno', 'nether', 'bastion', 'amethyst', 'depths', 'end', 'obsidian', 'custom']
+        && data.bgPreset is string && data.bgPreset in ['winter', 'netherite', 'diamond', 'emerald', 'gold', 'inferno', 'nether', 'bastion', 'amethyst', 'depths', 'end', 'obsidian', 'custom']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

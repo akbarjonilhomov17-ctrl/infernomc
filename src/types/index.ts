@@ -1,5 +1,5 @@
 export type RankType = 'PLAYER' | 'ACE' | 'ACE+' | 'ADMIN';
-export type BgPreset = 'netherite' | 'diamond' | 'emerald' | 'gold';
+export type BgPreset = 'winter' | 'netherite' | 'diamond' | 'emerald' | 'gold';
 export type RankingCategory = 'kill' | 'death' | 'money' | 'playtime';
 export type OrderStatus = 'pending' | 'approved' | 'fake' | 'rejected';
 export type ServerStatus = 'online' | 'maintenance' | 'offline';

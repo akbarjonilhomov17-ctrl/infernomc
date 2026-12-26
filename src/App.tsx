@@ -18,6 +18,8 @@ import { AdminPanelView } from './components/AdminPanelView';
 import { SupportModal } from './components/SupportModal';
 import { SnowOverlay } from './components/SnowOverlay';
 import { HolidayLights } from './components/HolidayLights';
+import { YouTubeSection } from './components/YouTubeSection';
+import { YOUTUBE_CHANNEL } from './lib/youtube';
 import { AppPage, CartItem, CatalogItem, PlayerProfile } from './types';
 
 const CART_STORAGE_KEY = 'inferno_cart_v1';
@@ -232,10 +234,10 @@ function AppContent() {
           className="absolute inset-0 transition-all duration-500"
           style={{ background: activeBg.scrim }}
         />
-        {winterEventEnabled && (
+        {winterEventEnabled && activeBg.id !== 'winter' && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 transition-opacity duration-500 bg-gradient-to-b from-sky-900/28 via-sky-950/12 to-indigo-950/24"
+            className="absolute inset-0 transition-opacity duration-500 bg-gradient-to-b from-sky-900/22 via-sky-950/10 to-indigo-950/18"
           />
         )}
       </div>
@@ -309,8 +311,10 @@ function AppContent() {
           {page === 'admin' && adminUnlocked && <AdminPanelView />}
         </main>
 
-        {/* Glassmorphic Footer with Telegram + Support button */}
-        <footer className="mt-16 border-t border-white/12 bg-[#08090d]/55 backdrop-blur-xl">
+        {page !== 'admin' && <YouTubeSection />}
+
+        {/* Glassmorphic Footer with YouTube + Telegram + Support button */}
+        <footer className="mt-12 border-t border-white/12 bg-[#08090d]/55 backdrop-blur-xl">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/65">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <span className="font-display font-bold text-white">INFERNO SMP</span>
@@ -333,6 +337,14 @@ function AppContent() {
               >
                 Liderlar
               </button>
+              <a
+                href={YOUTUBE_CHANNEL.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-red-400 transition-colors"
+              >
+                YouTube
+              </a>
               <a
                 href={telegramLink}
                 target="_blank"

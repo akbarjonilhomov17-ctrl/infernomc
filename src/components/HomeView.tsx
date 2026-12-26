@@ -77,98 +77,110 @@ export function HomeView({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-12 sm:space-y-16">
       {winterEventEnabled && <WinterBanner />}
 
-      {/* Hero Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-7 glass-panel rounded-2xl p-7 sm:p-10 flex flex-col justify-between">
-          <div>
-            <p className="text-xs sm:text-sm text-amber-200/85 mb-4">
-              {statusLabel}
-              <span className="mx-2 text-white/30">·</span>
-              <span>Versiya {settings.serverVersion}</span>
-            </p>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.06]">
-              Olovli Survival dunyosida o'z o'rningizni egallang
+      {/* Unified Server Hero Banner */}
+      <section className="glass-panel rounded-2xl overflow-hidden">
+        <div className="p-6 sm:p-9 lg:p-10 flex flex-col md:flex-row items-center md:items-center gap-6 sm:gap-8 lg:gap-10">
+          {/* Left: Logo */}
+          <div className="w-28 h-28 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-3xl overflow-hidden shrink-0 shadow-[0_20px_50px_rgba(245,158,11,0.28)] border-2 border-amber-400/45 bg-[#fbbf24]">
+            <img
+              src={ASSETS.logo}
+              alt="INFERNO SMP rasmiy logotipi"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          {/* Center: Server name & PREMIUM SURVIVAL > LAUNCHED */}
+          <div className="flex-1 text-center md:text-left min-w-0">
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-none">
+              {settings.serverName || 'INFERNO SMP'}
             </h1>
-            <p className="mt-5 text-base sm:text-lg text-white/72 leading-relaxed max-w-2xl">
-              INFERNO SMP — haqiqiy o'yinchilar uchun qurilgan Minecraft server. Istalgan
-              versiyadan ({settings.serverVersion}) qo'shiling, do'kondan rank, kalit va
-              shardlarni chek orqali ishonchli xarid qiling.
+            <p className="mt-3 text-xs sm:text-sm lg:text-base font-mono font-bold tracking-[0.18em] text-amber-300 uppercase">
+              PREMIUM SURVIVAL &gt; LAUNCHED
+            </p>
+            <p className="mt-2 text-xs sm:text-sm text-white/60">
+              Versiya {settings.serverVersion}
             </p>
           </div>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
+          {/* Right action button */}
+          <div className="shrink-0">
             <button
               onClick={() => onNavigate('store')}
-              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] font-bold text-sm flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] font-bold text-sm flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
             >
               <span>Do'konga o'tish</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+          </div>
+        </div>
 
+        {/* Bottom strip: Online players · IP address · Server status */}
+        <div className="border-t border-white/10 bg-black/25 px-6 sm:px-9 lg:px-10 py-4 sm:py-5 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 items-center">
+          {/* Online players */}
+          <div className="text-center sm:text-left">
+            <p className="text-[11px] uppercase tracking-wider text-white/50 font-medium">
+              Online o'yinchilar
+            </p>
+            <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-amber-300 tabular-nums">
+              {formatNum(onlineCount)} <span className="text-white/40 text-sm font-normal">/ {formatNum(maxCount)}</span>
+            </p>
+          </div>
+
+          {/* IP address (click to copy) */}
+          <div className="text-center">
+            <p className="text-[11px] uppercase tracking-wider text-white/50 font-medium">
+              IP manzili
+            </p>
             <button
+              type="button"
               onClick={copyIp}
-              className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-white font-mono text-sm flex items-center gap-2.5 transition-colors cursor-pointer"
+              className="mt-1 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-white font-mono text-sm sm:text-base font-semibold transition-colors cursor-pointer"
+              title="IP manzilini nusxalash"
             >
-              <span className="truncate max-w-[200px] sm:max-w-none">{serverAddress}</span>
+              <span>{serverAddress}</span>
               {copied ? (
                 <Check className="w-4 h-4 text-emerald-300 shrink-0" />
               ) : (
-                <Copy className="w-4 h-4 text-white/60 shrink-0" />
+                <Copy className="w-3.5 h-3.5 text-white/60 shrink-0" />
               )}
             </button>
+            {copied && (
+              <p className="mt-1 text-[11px] text-emerald-300">Nusxalandi!</p>
+            )}
           </div>
-          {copied && (
-            <p className="mt-2.5 text-xs text-emerald-300">
-              Server manzili nusxalandi: {serverAddress}
+
+          {/* Server status */}
+          <div className="text-center sm:text-right">
+            <p className="text-[11px] uppercase tracking-wider text-white/50 font-medium">
+              Server holati
             </p>
-          )}
-        </div>
-
-        {/* Hero Visual Anchor with new official skull logo */}
-        <div className="lg:col-span-5 glass-panel rounded-2xl overflow-hidden flex flex-col justify-between p-6 sm:p-7 relative">
-          <div className="relative z-10 flex flex-col items-center justify-center flex-1 py-4 gap-4">
-            <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-3xl overflow-hidden shadow-[0_24px_60px_rgba(245,158,11,0.28)] border-2 border-amber-400/45 bg-[#fbbf24]">
-              <img
-                src={ASSETS.logo}
-                alt="INFERNO SMP rasmiy logotipi"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+            <div className="mt-1 inline-flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={`w-2.5 h-2.5 rounded-full ${
+                  isLiveOnline
+                    ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]'
+                    : 'bg-rose-400'
+                }`}
               />
-            </div>
-            <div className="text-center">
-              <p className="font-display text-2xl font-extrabold text-white tracking-tight">
-                INFERNO SMP
-              </p>
-              <p className="text-xs text-white/60 mt-0.5 font-mono">
-                {serverAddress} · {settings.serverVersion}
-              </p>
-            </div>
-          </div>
-
-          <div className="relative z-10 pt-5 border-t border-white/10 flex items-center justify-between gap-4 text-sm">
-            <div>
-              <p className="text-white/55 text-xs">Server holati</p>
-              <div className="flex items-center gap-2 mt-0.5">
-                <p className={`font-semibold ${isLiveOnline ? 'text-emerald-300' : 'text-white'}`}>
-                  {statusLabel}
-                </p>
-                <button
-                  type="button"
-                  onClick={onRefreshLive}
-                  disabled={liveChecking}
-                  className="p-1 rounded-md text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40"
-                  title="Server holatini yangilash"
-                  aria-label="Server holatini yangilash"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${liveChecking ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-            </div>
-            <div className="text-right">
-              <p className="text-white/55 text-xs">Hozirgi o'yinchilar</p>
-              <p className="text-amber-300 font-mono font-semibold tabular-nums mt-0.5">
-                {formatNum(onlineCount)} / {formatNum(maxCount)}
-              </p>
+              <span
+                className={`font-semibold text-sm sm:text-base ${
+                  isLiveOnline ? 'text-emerald-300' : 'text-white'
+                }`}
+              >
+                {statusLabel}
+              </span>
+              <button
+                type="button"
+                onClick={onRefreshLive}
+                disabled={liveChecking}
+                className="p-1 rounded-md text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40"
+                title="Server holatini yangilash"
+                aria-label="Server holatini yangilash"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${liveChecking ? 'animate-spin' : ''}`} />
+              </button>
             </div>
           </div>
         </div>

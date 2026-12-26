@@ -46,6 +46,7 @@ import {
 
 const THEME_STORAGE_KEY = 'inferno_bg_theme_v1';
 const WINTER_EVENT_STORAGE_KEY = 'inferno_winter_event_v1';
+const WINTER_BG_INTRO_KEY = 'inferno_winter_bg_intro_v1';
 
 interface AuthContextValue {
   user: User | null;
@@ -95,17 +96,13 @@ function defaultNicknameFromUser(u: User, preferred?: string): string {
 }
 
 function isValidThemeId(v?: string | null): v is BgPreset {
-  return v === 'netherite' || v === 'diamond' || v === 'emerald' || v === 'gold';
-}
-
-function readStoredTheme(): BgPreset {
-  try {
-    const val = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (isValidThemeId(val)) return val;
-  } catch {
-    // ignore storage errors
-  }
-  return 'netherite';
+  return (
+    v === 'winter' ||
+    v === 'netherite' ||
+    v === 'diamond' ||
+    v === 'emerald' ||
+    v === 'gold'
+  );
 }
 
 function readStoredWinterEvent(): boolean {
@@ -117,6 +114,24 @@ function readStoredWinterEvent(): boolean {
     // ignore storage errors (Safari Private / restricted iframe)
   }
   return true;
+}
+
+let justAppliedWinterIntro = false;
+
+function readStoredTheme(): BgPreset {
+  try {
+    if (readStoredWinterEvent() && !window.localStorage.getItem(WINTER_BG_INTRO_KEY)) {
+      window.localStorage.setItem(WINTER_BG_INTRO_KEY, '1');
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'winter');
+      justAppliedWinterIntro = true;
+      return 'winter';
+    }
+    const val = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (isValidThemeId(val)) return val;
+  } catch {
+    // ignore storage errors
+  }
+  return readStoredWinterEvent() ? 'winter' : 'netherite';
 }
 
 function mergeWithCurrentDefaults(raw: Partial<ServerSettings>): ServerSettings {
@@ -156,6 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminUnlockToken, setAdminUnlockTokenState] = useState<string | null>(null);
   const ensureInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const pendingNicknameRef = useRef<string | null>(null);
+  const winterIntroAppliedRef = useRef<boolean>(justAppliedWinterIntro);
 
   const adminUnlockStorageKey = (uid: string) => `inferno_admin_unlock_v1:${uid}`;
 
@@ -425,11 +441,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setProfile(p);
           }
           if (isValidThemeId(p.bgPreset)) {
-            setActiveBgPresetState(p.bgPreset);
-            try {
-              window.localStorage.setItem(THEME_STORAGE_KEY, p.bgPreset);
-            } catch {
-              // ignore
+            if (winterIntroAppliedRef.current && p.bgPreset !== 'winter') {
+              // Keep freshly introduced Qishki Yangi Yil wallpaper until user switches
+              winterIntroAppliedRef.current = false;
+            } else {
+              setActiveBgPresetState(p.bgPreset);
+              try {
+                window.localStorage.setItem(THEME_STORAGE_KEY, p.bgPreset);
+              } catch {
+                // ignore
+              }
             }
           }
         } else {
@@ -708,14 +729,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
-  const setWinterEventEnabled = useCallback((enabled: boolean) => {
-    setWinterEventEnabledState(enabled);
-    try {
-      window.localStorage.setItem(WINTER_EVENT_STORAGE_KEY, enabled ? '1' : '0');
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const setWinterEventEnabled = useCallback(
+    (enabled: boolean) => {
+      setWinterEventEnabledState(enabled);
+      try {
+        window.localStorage.setItem(WINTER_EVENT_STORAGE_KEY, enabled ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      if (enabled) {
+        void setActiveBgPreset('winter').catch(() => {});
+      } else if (activeBgPreset === 'winter') {
+        void setActiveBgPreset('netherite').catch(() => {});
+      }
+    },
+    [activeBgPreset, setActiveBgPreset]
+  );
 
   return (
     <AuthContext.Provider

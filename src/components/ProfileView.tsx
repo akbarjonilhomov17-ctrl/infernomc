@@ -1063,23 +1063,30 @@ export function ProfileView({
           <div>
             <h2 className="text-xl font-bold text-white">Orqa fon</h2>
             <p className="mt-1 text-xs text-white/60">
-              Netherite, Diamond, Zumrad yoki Oltin mavzusini tanlang — sayt foni darhol o'zgaradi.
+              Qishki Yangi Yil (Qorbobo va archa) yoki Netherite, Diamond, Zumrad, Oltin mavzusini tanlang — sayt foni darhol o'zgaradi.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {BG_PRESETS.map((bg) => {
               const active = activeBgPreset === bg.id;
+              const isWinter = bg.id === 'winter';
               return (
                 <button
                   key={bg.id}
                   type="button"
                   onClick={() => void handleBgPreset(bg.id)}
                   className={`rounded-2xl overflow-hidden border-2 text-left transition-all cursor-pointer ${
+                    isWinter ? 'sm:col-span-2' : ''
+                  } ${
                     active ? 'border-white shadow-lg' : 'border-white/15 hover:border-white/35'
                   }`}
                 >
-                  <div className="aspect-[16/9] w-full relative overflow-hidden bg-[#090a0f]">
+                  <div
+                    className={`${
+                      isWinter ? 'aspect-[21/9]' : 'aspect-[16/9]'
+                    } w-full relative overflow-hidden bg-[#090a0f]`}
+                  >
                     <img
                       src={bg.image}
                       alt={bg.label}

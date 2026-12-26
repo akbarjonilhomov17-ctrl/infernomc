@@ -767,6 +767,86 @@ async function startServer() {
     res.json({ unlocked: true, unlockToken: token, expiresAt });
   });
 
+  const YOUTUBE_CHANNEL_ID = 'UCtdJaRmSPAtlD8QOLZcnpkA';
+  const YOUTUBE_CACHE_TTL_MS = 10 * 60 * 1000;
+  let youtubeCache: { fetchedAt: number; videos: Array<{
+    id: string;
+    title: string;
+    url: string;
+    thumbnail: string;
+    publishedAt: string;
+    views: number;
+    isShort: boolean;
+  }> } | null = null;
+
+  function decodeXmlEntities(value: string): string {
+    return value
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_m, dec) => String.fromCodePoint(parseInt(dec, 10)));
+  }
+
+  app.get('/api/youtube/videos', async (_req: Request, res: Response) => {
+    try {
+      if (youtubeCache && Date.now() - youtubeCache.fetchedAt < YOUTUBE_CACHE_TTL_MS) {
+        res.json({ channelId: YOUTUBE_CHANNEL_ID, cached: true, videos: youtubeCache.videos });
+        return;
+      }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 7000);
+      const rssRes = await fetch(
+        `https://www.youtube.com/feeds/videos.xml?channel_id=${YOUTUBE_CHANNEL_ID}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeout);
+
+      if (!rssRes.ok) {
+        if (youtubeCache) {
+          res.json({ channelId: YOUTUBE_CHANNEL_ID, cached: true, videos: youtubeCache.videos });
+          return;
+        }
+        res.status(502).json({ error: 'YouTube kanalini yuklab bo\'lmadi.' });
+        return;
+      }
+
+      const xml = await rssRes.text();
+      const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 15);
+      const videos = entries
+        .map((match) => {
+          const body = match[1];
+          const id = (body.match(/<yt:videoId>([a-zA-Z0-9_-]{6,20})<\/yt:videoId>/) || [])[1] || '';
+          const rawTitle = (body.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '';
+          const rawLink = (body.match(/<link rel="alternate" href="([^"]+)"/) || [])[1] || '';
+          const publishedAt = (body.match(/<published>([^<]+)<\/published>/) || [])[1] || '';
+          const viewsRaw = (body.match(/views="(\d+)"/) || [])[1] || '0';
+          if (!id || rawLink.includes('/shorts/')) return null;
+          return {
+            id,
+            title: decodeXmlEntities(rawTitle.trim()),
+            url: `https://www.youtube.com/watch?v=${id}`,
+            thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            publishedAt,
+            views: Number.parseInt(viewsRaw, 10) || 0,
+            isShort: false,
+          };
+        })
+        .filter((v): v is NonNullable<typeof v> => v !== null);
+
+      youtubeCache = { fetchedAt: Date.now(), videos };
+      res.json({ channelId: YOUTUBE_CHANNEL_ID, cached: false, videos });
+    } catch {
+      if (youtubeCache) {
+        res.json({ channelId: YOUTUBE_CHANNEL_ID, cached: true, videos: youtubeCache.videos });
+        return;
+      }
+      res.status(502).json({ error: 'YouTube bilan bog\'lanib bo\'lmadi.' });
+    }
+  });
+
   app.all('/api/*', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API manzil topilmadi.' });
   });

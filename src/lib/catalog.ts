@@ -7,6 +7,7 @@ export const ASSETS = {
   bgDiamond: '/src/assets/images/bg_diamond_mc_1798132134283.jpg',
   bgEmerald: '/src/assets/images/bg_emerald_mc_1798132136119.jpg',
   bgGold: '/src/assets/images/bg_gold_mc_1798132136100.jpg',
+  bgWinter: '/src/assets/images/bg_winter_santa_mc_1798299735461.jpg',
   aceCrest: '/src/assets/images/rank_ace_crest_1798130235440.jpg',
   acePlusCrest: '/src/assets/images/rank_ace_plus_crest_1798130235557.jpg',
   keyGold: '/src/assets/images/key_gold_mc_1798131385664.jpg',
@@ -286,8 +287,17 @@ export interface BgPresetItem {
   swatch: string;
 }
 
-// EXACTLY the 4 requested Minecraft material themes: Netherite, Diamond, Zumrad, Oltin
+// Switchable Minecraft themes including Qishki Yangi Yil (Santa & Christmas tree)
 export const BG_PRESETS: BgPresetItem[] = [
+  {
+    id: 'winter',
+    label: 'Qishki Yangi Yil',
+    desc: 'Qorli o\'rmon, Qorbobo va yangi yil archasi',
+    image: ASSETS.bgWinter,
+    accentHex: '#7dd3fc',
+    scrim: 'linear-gradient(180deg, rgba(6,14,28,0.22) 0%, rgba(7,15,30,0.34) 50%, rgba(5,10,20,0.62) 100%)',
+    swatch: '#38bdf8',
+  },
   {
     id: 'netherite',
     label: 'Netherite',

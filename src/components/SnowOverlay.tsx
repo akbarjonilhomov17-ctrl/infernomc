@@ -10,6 +10,39 @@ interface Snowflake {
   phase: number;
   sway: number;
   wobbleSpeed: number;
+  spin: number;
+  spinSpeed: number;
+  kind: 'dot' | 'glow' | 'crystal';
+}
+
+function drawCrystal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  angle: number,
+  alpha: number
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.strokeStyle = `rgba(240, 249, 255, ${alpha})`;
+  ctx.lineWidth = Math.max(1, size * 0.16);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -size * 0.58);
+    ctx.lineTo(-size * 0.28, -size * 0.82);
+    ctx.moveTo(0, -size * 0.58);
+    ctx.lineTo(size * 0.28, -size * 0.82);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function SnowOverlay() {
@@ -21,9 +54,6 @@ export function SnowOverlay() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    let reducedMotion = Boolean(motionQuery?.matches);
-
     let width = window.innerWidth;
     let height = window.innerHeight;
     let rafId = 0;
@@ -32,24 +62,44 @@ export function SnowOverlay() {
 
     const createFlake = (randomY = true): Snowflake => {
       const layer = Math.random();
-      const r = layer < 0.5 ? 1 + Math.random() * 1.4 : layer < 0.85 ? 2 + Math.random() * 1.5 : 3 + Math.random() * 1.4;
-      const vy = layer < 0.5 ? 22 + Math.random() * 18 : layer < 0.85 ? 36 + Math.random() * 24 : 52 + Math.random() * 28;
+      const kind: Snowflake['kind'] =
+        layer > 0.9 ? 'crystal' : layer > 0.6 ? 'glow' : 'dot';
+      const r =
+        kind === 'crystal'
+          ? 5.5 + Math.random() * 3.5
+          : kind === 'glow'
+          ? 2.8 + Math.random() * 2.2
+          : 1.4 + Math.random() * 1.5;
+      const vy =
+        kind === 'crystal'
+          ? 52 + Math.random() * 28
+          : kind === 'glow'
+          ? 44 + Math.random() * 28
+          : 28 + Math.random() * 24;
       return {
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : -12 - Math.random() * 40,
+        y: randomY ? Math.random() * height : -18 - Math.random() * 60,
         r,
         vy,
-        vx: (Math.random() - 0.5) * 10,
-        alpha: 0.35 + layer * 0.5,
+        vx: -8 + Math.random() * 22,
+        alpha:
+          kind === 'crystal'
+            ? 0.72 + Math.random() * 0.24
+            : kind === 'glow'
+            ? 0.68 + Math.random() * 0.28
+            : 0.45 + Math.random() * 0.35,
         phase: Math.random() * Math.PI * 2,
-        sway: 10 + Math.random() * 18,
-        wobbleSpeed: 0.5 + Math.random() * 0.9,
+        sway: 14 + Math.random() * 24,
+        wobbleSpeed: 0.6 + Math.random() * 1.1,
+        spin: Math.random() * Math.PI * 2,
+        spinSpeed: (Math.random() - 0.5) * 1.4,
+        kind,
       };
     };
 
     const targetCount = () => {
-      const areaFactor = Math.round((width * height) / 14500);
-      return Math.max(40, Math.min(110, areaFactor));
+      const areaFactor = Math.round((width * height) / 9200);
+      return Math.max(70, Math.min(145, areaFactor));
     };
 
     const resize = () => {
@@ -70,18 +120,8 @@ export function SnowOverlay() {
       }
     };
 
-    const drawStatic = () => {
-      ctx.clearRect(0, 0, width, height);
-      for (const f of flakes) {
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(235, 245, 255, ${f.alpha * 0.7})`;
-        ctx.fill();
-      }
-    };
-
     const tick = (now: number) => {
-      if (document.hidden || reducedMotion) {
+      if (document.hidden) {
         rafId = 0;
         return;
       }
@@ -93,30 +133,40 @@ export function SnowOverlay() {
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
         f.phase += f.wobbleSpeed * dt;
+        f.spin += f.spinSpeed * dt;
         f.y += f.vy * dt;
         f.x += (f.vx + Math.sin(f.phase) * f.sway) * dt;
 
-        if (f.y > height + 14) {
+        if (f.y > height + 20) {
           flakes[i] = createFlake(false);
           continue;
         }
-        if (f.x < -14) f.x = width + 12;
-        else if (f.x > width + 14) f.x = -12;
+        if (f.x < -20) f.x = width + 18;
+        else if (f.x > width + 20) f.x = -18;
 
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(240, 249, 255, ${f.alpha})`;
-        ctx.fill();
+        if (f.kind === 'crystal') {
+          drawCrystal(ctx, f.x, f.y, f.r, f.spin, f.alpha);
+        } else if (f.kind === 'glow') {
+          const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.9);
+          grad.addColorStop(0, `rgba(255, 255, 255, ${f.alpha})`);
+          grad.addColorStop(0.55, `rgba(224, 242, 254, ${f.alpha * 0.65})`);
+          grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r * 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(241, 245, 249, ${f.alpha})`;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       rafId = window.requestAnimationFrame(tick);
     };
 
     const start = () => {
-      if (reducedMotion) {
-        drawStatic();
-        return;
-      }
       if (!rafId && !document.hidden) {
         lastTime = performance.now();
         rafId = window.requestAnimationFrame(tick);
@@ -134,31 +184,16 @@ export function SnowOverlay() {
       }
     };
 
-    const handleMotionChange = (e: MediaQueryListEvent) => {
-      reducedMotion = e.matches;
-      if (reducedMotion) {
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        drawStatic();
-      } else {
-        start();
-      }
-    };
-
     resize();
     start();
 
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', handleVisibility);
-    motionQuery?.addEventListener?.('change', handleMotionChange);
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', handleVisibility);
-      motionQuery?.removeEventListener?.('change', handleMotionChange);
     };
   }, []);
 
@@ -166,7 +201,7 @@ export function SnowOverlay() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 z-[5] pointer-events-none select-none"
+      className="fixed inset-0 z-[35] pointer-events-none select-none"
     />
   );
 }
