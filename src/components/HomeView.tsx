@@ -1,6 +1,13 @@
 import { useState } from 'react';
-import { Copy, Check, ArrowRight, ShieldCheck, RefreshCw } from 'lucide-react';
-import { ASSETS, formatNum, formatUZS, STORE_CATALOG } from '../lib/catalog';
+import { Copy, Check, ArrowRight, ShieldCheck, RefreshCw, Bot } from 'lucide-react';
+import {
+  ASSETS,
+  formatNum,
+  formatUZS,
+  OFFICIAL_TELEGRAM_BOT_HANDLE,
+  OFFICIAL_TELEGRAM_BOT_URL,
+  STORE_CATALOG,
+} from '../lib/catalog';
 import { LiveMcStatus } from '../lib/mcStatus';
 import { AppPage, CatalogItem, ServerSettings } from '../types';
 import { PackageVisual } from './PackageVisual';
@@ -103,15 +110,24 @@ export function HomeView({
             </p>
           </div>
 
-          {/* Right action button */}
-          <div className="shrink-0">
+          {/* Right action buttons */}
+          <div className="shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5 w-full sm:w-auto">
             <button
               onClick={() => onNavigate('store')}
-              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] font-bold text-sm flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b0c10] font-bold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
             >
               <span>Do'konga o'tish</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+            <a
+              href={OFFICIAL_TELEGRAM_BOT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-2.5 rounded-xl bg-sky-500/18 hover:bg-sky-500/28 border border-sky-400/35 text-sky-200 hover:text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <Bot className="w-4 h-4 text-sky-300" />
+              <span>{OFFICIAL_TELEGRAM_BOT_HANDLE}</span>
+            </a>
           </div>
         </div>
 

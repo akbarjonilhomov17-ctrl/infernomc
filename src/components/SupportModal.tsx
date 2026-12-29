@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, Mail, Send, Copy, Check, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Mail, Send, Copy, Check, CheckCircle2, AlertCircle, Bot } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
+import { OFFICIAL_TELEGRAM_BOT_HANDLE, OFFICIAL_TELEGRAM_BOT_URL } from '../lib/catalog';
 import { ADMIN_EMAILS } from '../types';
 
 interface SupportModalProps {
@@ -216,6 +217,16 @@ export function SupportModal({ open, onClose }: SupportModalProps) {
               <Send className="w-4 h-4" />
               <span>{busy ? 'Yuborilmoqda...' : 'Gmail orqali yuborish'}</span>
             </button>
+
+            <a
+              href={OFFICIAL_TELEGRAM_BOT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-200 hover:text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <Bot className="w-4 h-4 text-sky-300" />
+              <span>Tezkor yordam: {OFFICIAL_TELEGRAM_BOT_HANDLE}</span>
+            </a>
           </form>
         )}
       </div>

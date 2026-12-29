@@ -3,7 +3,12 @@ import { collection, limit, onSnapshot, query, where } from 'firebase/firestore'
 import { LifeBuoy } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { db } from './lib/firebase';
-import { OFFICIAL_TELEGRAM_URL, resolveBgTheme } from './lib/catalog';
+import {
+  OFFICIAL_TELEGRAM_BOT_HANDLE,
+  OFFICIAL_TELEGRAM_BOT_URL,
+  OFFICIAL_TELEGRAM_URL,
+  resolveBgTheme,
+} from './lib/catalog';
 import { fetchLiveMcStatus, LiveMcStatus } from './lib/mcStatus';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MinecraftLoader } from './components/MinecraftLoader';
@@ -354,6 +359,14 @@ function AppContent() {
                 className="hover:text-amber-300 transition-colors"
               >
                 Telegram
+              </a>
+              <a
+                href={OFFICIAL_TELEGRAM_BOT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-sky-300 transition-colors"
+              >
+                {OFFICIAL_TELEGRAM_BOT_HANDLE}
               </a>
               <button
                 onClick={() => setSupportOpen(true)}

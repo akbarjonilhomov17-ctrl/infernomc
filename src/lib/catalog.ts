@@ -67,6 +67,8 @@ export const CASE_TIERS: Record<CaseTier, CaseTierMeta> = {
 };
 
 export const OFFICIAL_TELEGRAM_URL = 'https://t.me/inferno_studio_uz';
+export const OFFICIAL_TELEGRAM_BOT_URL = 'https://t.me/InfernoMC_bot';
+export const OFFICIAL_TELEGRAM_BOT_HANDLE = '@InfernoMC_bot';
 
 export const DEFAULT_SERVER_SETTINGS: ServerSettings = {
   serverName: 'INFERNO MC',
