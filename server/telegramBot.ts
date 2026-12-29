@@ -54,8 +54,7 @@ interface YouTubeVideoItem {
   publishedAt: string;
 }
 
-const DEFAULT_APP_URL =
-  'https://ais-pre-dbtwtq6hm2gcqveyc5hfqn-787186879028.asia-southeast1.run.app';
+const DEFAULT_APP_URL = 'https://infernomc.shop';
 const YOUTUBE_CHANNEL_ID = 'UCtdJaRmSPAtlD8QOLZcnpkA';
 const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@infernomc_uz';
 const YOUTUBE_STREAMS_URL = 'https://www.youtube.com/@infernomc_uz/streams';
@@ -334,9 +333,7 @@ export function getTelegramConfig(): TelegramConfig {
       ? crypto.createHmac('sha256', token).update('inferno-mc-tg-webhook-v1').digest('hex').slice(0, 48)
       : '';
 
-  const rawAppUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || DEFAULT_APP_URL)
-    .trim()
-    .replace(/\/+$/, '');
+  const rawAppUrl = (process.env.PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
   const appUrl =
     /^https:\/\//i.test(rawAppUrl) && !rawAppUrl.includes('MY_APP_URL')
       ? rawAppUrl

@@ -854,6 +854,97 @@ async function startServer() {
     }
   });
 
+  const MC_SERVER_IP = (process.env.MC_SERVER_IP || 'inferno.beast.uz').trim();
+  const MC_STATUS_CACHE_TTL_MS = 20 * 1000;
+  let mcStatusCache: {
+    online: boolean;
+    playersOnline: number;
+    playersMax: number;
+    version: string;
+    motd: string;
+    icon: string;
+    fetchedAt: number;
+  } | null = null;
+
+  app.get('/api/server/status', async (_req: Request, res: Response) => {
+    if (mcStatusCache && Date.now() - mcStatusCache.fetchedAt < MC_STATUS_CACHE_TTL_MS) {
+      res.json(mcStatusCache);
+      return;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const r = await fetch(
+        `https://api.mcstatus.io/v2/status/java/${encodeURIComponent(MC_SERVER_IP)}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeout);
+      if (r.ok) {
+        const d = (await r.json()) as {
+          online?: boolean;
+          players?: { online?: number; max?: number };
+          version?: { name_clean?: string };
+          motd?: { clean?: string };
+          icon?: string;
+        };
+        if (d.online) {
+          mcStatusCache = {
+            online: true,
+            playersOnline: Number(d.players?.online ?? 0),
+            playersMax: Number(d.players?.max ?? 100),
+            version: typeof d.version?.name_clean === 'string' ? d.version.name_clean : '',
+            motd: typeof d.motd?.clean === 'string' ? d.motd.clean.trim() : '',
+            icon: typeof d.icon === 'string' ? d.icon : '',
+            fetchedAt: Date.now(),
+          };
+          res.json(mcStatusCache);
+          return;
+        }
+      }
+    } catch {
+      // fall through to backup
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const r = await fetch(
+        `https://api.mcsrvstat.us/3/${encodeURIComponent(MC_SERVER_IP)}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeout);
+      if (r.ok) {
+        const d = (await r.json()) as {
+          online?: boolean;
+          players?: { online?: number; max?: number };
+          version?: string;
+          motd?: { clean?: string[] };
+          icon?: string;
+        };
+        mcStatusCache = {
+          online: Boolean(d.online),
+          playersOnline: Number(d.players?.online ?? 0),
+          playersMax: Number(d.players?.max ?? 100),
+          version: typeof d.version === 'string' ? d.version : '',
+          motd: Array.isArray(d.motd?.clean) ? d.motd.clean.join(' ').trim() : '',
+          icon: typeof d.icon === 'string' ? d.icon : '',
+          fetchedAt: Date.now(),
+        };
+        res.json(mcStatusCache);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+
+    if (mcStatusCache) {
+      res.json(mcStatusCache);
+      return;
+    }
+    res.status(502).json({ error: 'Server holatini tekshirib bo\'lmadi.' });
+  });
+
   // Telegram Bot Webhook (protected via X-Telegram-Bot-Api-Secret-Token)
   app.post('/api/telegram/webhook', (req: Request, res: Response) => {
     const secretHeader = req.headers['x-telegram-bot-api-secret-token'];

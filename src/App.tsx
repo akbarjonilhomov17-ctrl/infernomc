@@ -86,7 +86,7 @@ function AppContent() {
       if (document.visibilityState === 'visible') {
         void refreshLiveStatus();
       }
-    }, 60000);
+    }, 30000);
     return () => window.clearInterval(id);
   }, [refreshLiveStatus]);
 
