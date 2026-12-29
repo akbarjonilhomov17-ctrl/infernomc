@@ -11,6 +11,13 @@ import {
   buildPasswordResetEmail,
   buildVerificationCodeEmail,
 } from './server/emailTemplates.ts';
+import {
+  getTelegramBotStatus,
+  handleTelegramWebhookUpdate,
+  registerTelegramWebhook,
+  startTelegramPolling,
+  verifyTelegramWebhookSecret,
+} from './server/telegramBot.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -847,6 +854,55 @@ async function startServer() {
     }
   });
 
+  // Telegram Bot Webhook (protected via X-Telegram-Bot-Api-Secret-Token)
+  app.post('/api/telegram/webhook', (req: Request, res: Response) => {
+    const secretHeader = req.headers['x-telegram-bot-api-secret-token'];
+    const token = typeof secretHeader === 'string' ? secretHeader : undefined;
+    if (!verifyTelegramWebhookSecret(token)) {
+      res.status(403).json({ ok: false, error: 'Invalid webhook secret.' });
+      return;
+    }
+    res.json({ ok: true });
+    void handleTelegramWebhookUpdate(req.body).catch((err) => {
+      console.error(
+        '[Telegram Bot] webhook handler error:',
+        err instanceof Error ? err.message : 'unknown'
+      );
+    });
+  });
+
+  // Admin-only Telegram Bot status & webhook activation routes
+  app.get('/api/telegram/status', async (req: Request, res: Response) => {
+    const caller = await verifyBearerToken(req);
+    if (!caller || !ADMIN_EMAIL_ALLOWLIST.has(caller.email)) {
+      res.status(403).json({ error: 'Ruxsat yo\'q.' });
+      return;
+    }
+    try {
+      const status = await getTelegramBotStatus();
+      res.json(status);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Telegram holatini tekshirib bo\'lmadi.',
+      });
+    }
+  });
+
+  app.post('/api/telegram/set-webhook', async (req: Request, res: Response) => {
+    const caller = await verifyBearerToken(req);
+    if (!caller || !ADMIN_EMAIL_ALLOWLIST.has(caller.email)) {
+      res.status(403).json({ error: 'Ruxsat yo\'q.' });
+      return;
+    }
+    const customUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : undefined;
+    const result = await registerTelegramWebhook(customUrl);
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
   app.all('/api/*', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API manzil topilmadi.' });
   });
@@ -868,6 +924,15 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`INFERNO MC server running on http://0.0.0.0:${PORT}`);
+    const tgMode = (process.env.TELEGRAM_MODE || 'auto').trim().toLowerCase();
+    const hasTgToken = Boolean((process.env.TELEGRAM_BOT_TOKEN || '').trim());
+    if (hasTgToken && tgMode !== 'webhook') {
+      void startTelegramPolling();
+    } else if (!hasTgToken) {
+      console.log(
+        '[Telegram Bot] TELEGRAM_BOT_TOKEN hali Secrets ga qo\'shilmagan. Qo\'shilishi bilan bot avtomatik ishga tushadi.'
+      );
+    }
   });
 }
 

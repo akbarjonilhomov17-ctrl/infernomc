@@ -44,8 +44,9 @@ import {
   SupportMessage,
 } from '../types';
 import { AdminCasesTab } from './AdminCasesTab';
+import { AdminTelegramTab } from './AdminTelegramTab';
 
-type AdminTab = 'orders' | 'cases' | 'users' | 'support' | 'settings';
+type AdminTab = 'orders' | 'cases' | 'users' | 'support' | 'telegram' | 'settings';
 
 function buildMcCommands(order: StoreOrder): string[] {
   const cmds: string[] = [];
@@ -754,6 +755,14 @@ export function AdminPanelView() {
             Support{supportMsgs.length > 0 ? ` (${supportMsgs.length})` : ''}
           </button>
           <button
+            onClick={() => setTab('telegram')}
+            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              tab === 'telegram' ? 'bg-amber-500 text-[#0b0c10]' : 'text-white/70 hover:text-white'
+            }`}
+          >
+            Telegram Bot
+          </button>
+          <button
             onClick={() => setTab('settings')}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               tab === 'settings' ? 'bg-amber-500 text-[#0b0c10]' : 'text-white/70 hover:text-white'
@@ -778,6 +787,9 @@ export function AdminPanelView() {
 
       {/* CASES / PROMO POOL TAB */}
       {tab === 'cases' && isAdmin && <AdminCasesTab />}
+
+      {/* TELEGRAM BOT TAB */}
+      {tab === 'telegram' && isAdmin && <AdminTelegramTab />}
 
       {/* ORDERS TAB */}
       {tab === 'orders' && (
