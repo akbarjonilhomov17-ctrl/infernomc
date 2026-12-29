@@ -4,6 +4,7 @@ import {
   getTelegramConfig,
   handleTelegramWebhookUpdate,
   startTelegramPolling,
+  stopTelegramPolling,
   verifyTelegramWebhookSecret,
 } from '../server/telegramBot.ts';
 
@@ -66,3 +67,13 @@ server.listen(healthPort, '0.0.0.0', () => {
     void startTelegramPolling();
   }
 });
+
+function shutdown(signal: string) {
+  console.log(`[INFERNO MC Bot] ${signal} qabul qilindi, to'xtatilmoqda...`);
+  stopTelegramPolling();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

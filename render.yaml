@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: infernomc-telegram-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm run bot
+    healthCheckPath: /health
+    envVars:
+      - key: TELEGRAM_MODE
+        value: polling
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ADMIN_CHAT_IDS
+        sync: false
+      - key: TELEGRAM_ADMIN_USERNAMES
+        value: lenzy_dev,store_inferno
+      - key: MC_SERVER_IP
+        value: inferno.beast.uz
+      - key: PUBLIC_APP_URL
+        value: https://infernomc.shop
+      - key: TELEGRAM_SUBSCRIBERS_FILE
+        value: ./data/subscribers.json
