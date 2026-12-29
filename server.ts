@@ -910,6 +910,40 @@ async function startServer() {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5000);
       const r = await fetch(
+        `https://api.minetools.eu/ping/${encodeURIComponent(MC_SERVER_IP)}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeout);
+      if (r.ok) {
+        const d = (await r.json()) as {
+          error?: string;
+          players?: { online?: number; max?: number };
+          version?: { name?: string };
+          description?: string;
+          favicon?: string;
+        };
+        if (!d.error && d.players) {
+          mcStatusCache = {
+            online: true,
+            playersOnline: Number(d.players.online ?? 0),
+            playersMax: Number(d.players.max ?? 100),
+            version: typeof d.version?.name === 'string' ? d.version.name : '',
+            motd: typeof d.description === 'string' ? d.description.replace(/§[0-9a-fk-or]/gi, '').trim() : '',
+            icon: typeof d.favicon === 'string' ? d.favicon : '',
+            fetchedAt: Date.now(),
+          };
+          res.json(mcStatusCache);
+          return;
+        }
+      }
+    } catch {
+      // fall through to mcsrvstat
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const r = await fetch(
         `https://api.mcsrvstat.us/3/${encodeURIComponent(MC_SERVER_IP)}`,
         { signal: controller.signal }
       );

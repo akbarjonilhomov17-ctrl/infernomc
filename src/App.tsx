@@ -9,7 +9,11 @@ import {
   OFFICIAL_TELEGRAM_URL,
   resolveBgTheme,
 } from './lib/catalog';
-import { fetchLiveMcStatus, LiveMcStatus } from './lib/mcStatus';
+import {
+  fetchLiveMcStatus,
+  LiveMcStatus,
+  readCachedLiveMcStatus,
+} from './lib/mcStatus';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MinecraftLoader } from './components/MinecraftLoader';
 import { Header } from './components/Header';
@@ -54,7 +58,9 @@ function AppContent() {
   const [profilesLoading, setProfilesLoading] = useState(true);
   const [pendingAdminCount, setPendingAdminCount] = useState(0);
 
-  const [liveStatus, setLiveStatus] = useState<LiveMcStatus | null>(null);
+  const [liveStatus, setLiveStatus] = useState<LiveMcStatus | null>(() =>
+    readCachedLiveMcStatus()
+  );
   const [liveChecking, setLiveChecking] = useState(false);
 
   // Persist cart in localStorage so saved items appear in ProfileView across reloads

@@ -139,7 +139,14 @@ export function HomeView({
               Online o'yinchilar
             </p>
             <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-amber-300 tabular-nums">
-              {formatNum(onlineCount)} <span className="text-white/40 text-sm font-normal">/ {formatNum(maxCount)}</span>
+              {!liveStatus && liveChecking ? (
+                <span className="text-white/60 text-base">Yuklanmoqda...</span>
+              ) : (
+                <>
+                  {formatNum(onlineCount)}{' '}
+                  <span className="text-white/40 text-sm font-normal">/ {formatNum(maxCount)}</span>
+                </>
+              )}
             </p>
           </div>
 

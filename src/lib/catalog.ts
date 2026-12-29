@@ -76,7 +76,7 @@ export const DEFAULT_SERVER_SETTINGS: ServerSettings = {
   serverPort: '25565',
   serverVersion: '1.12 - 26.2',
   onlinePlayers: 0,
-  maxPlayers: 200,
+  maxPlayers: 100,
   serverStatus: 'online',
   cardNumber: '9860 1201 3658 3065',
   cardHolder: 'GULIZORA AXMATOVNA',
